@@ -6,6 +6,7 @@ import { LoginPage } from './pages/LoginPage';
 import ProductCatalog from './pages/ProductCatalog';
 import CreateProduct from './pages/CreateProduct';
 import ProductKardex from './pages/ProductKardex';
+import SalesPage from './pages/SalesPage';
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
           <Route path="/productos" element={<ProductCatalog />} />
           <Route path="/productos/nuevo" element={<CreateProduct />} />
           <Route path="/productos/:productId/kardex" element={<ProductKardex />} />
+          <Route path="/ventas" element={<SalesPage />} />
         </Route>
 
         <Route path="/" element={<Navigate to="/productos" replace />} />

@@ -19,6 +19,9 @@ export function HomePage() {
             <button type="button" onClick={() => void navigate('/productos/nuevo')}>
               Nuevo producto
             </button>
+            <button type="button" onClick={() => void navigate('/ventas')}>
+              Ventas
+            </button>
           </nav>
           <UserMenu />
         </div>

@@ -1,5 +1,6 @@
 export interface Product {
   id: number;
+  codigo?: string;
   nombre: string;
   descripcion: string | null;
   categoria_id: number | null;
@@ -8,6 +9,7 @@ export interface Product {
   stock_actual: number;
   stock_minimo: number;
   aplica_iva: boolean;
+  stock_bajo?: boolean;
 }
 
 export interface ProductCreate {
