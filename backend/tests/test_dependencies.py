@@ -39,7 +39,7 @@ def test_get_current_user_rejects_invalid_supabase_response(monkeypatch):
     assert exc.value.status_code == 401
 
 
-def test_get_current_user_rejects_http_error(monkeypatch):
+def test_get_current_user_reports_an_auth_outage(monkeypatch):
     client = Mock()
     client.auth.get_user.side_effect = httpx.HTTPError("network failed")
     monkeypatch.setattr("app.api.dependencies.create_supabase_client", lambda: client)
@@ -48,7 +48,7 @@ def test_get_current_user_rejects_http_error(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         get_current_user(credentials=credentials, db=make_db(None))
 
-    assert exc.value.status_code == 401
+    assert exc.value.status_code == 503
 
 
 def test_get_current_user_rejects_invalid_uuid(monkeypatch):

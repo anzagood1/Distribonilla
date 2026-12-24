@@ -2,9 +2,8 @@ import hashlib
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -12,9 +11,18 @@ from app.api.dependencies import CURRENT_USER_DEPENDENCY, get_current_user, get_
 from app.crud import crud_item
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
-from app.schemas.inventory import InventoryEntryCreate, InventoryEntryResponse
+from app.schemas.inventory import (
+    MAX_STOCK,
+    InventoryEntryCreate,
+    InventoryEntryResponse,
+)
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
-from app.services.inventory_writes import flush_movement, is_receipt_collision
+from app.services.inventory_writes import (
+    IdempotencyKeyHeader,
+    error_class,
+    flush_movement,
+    is_receipt_collision,
+)
 from app.services.local_dates import utc_bounds
 
 router = APIRouter()
@@ -33,9 +41,11 @@ def _resolve_existing_entry(
 ) -> dict | None:
     try:
         existing = db.query(IdempotencyKey).filter(IdempotencyKey.key == key).first()
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         db.rollback()
-        logger.error("No fue posible consultar la clave de idempotencia")
+        logger.error(
+            "No fue posible consultar la clave de idempotencia: %s", error_class(exc)
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No fue posible validar la clave de idempotencia",
@@ -57,8 +67,9 @@ def _resolve_existing_entry(
         try:
             db.delete(existing)
             db.flush()
-        except SQLAlchemyError:
+        except SQLAlchemyError as exc:
             db.rollback()
+            logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
             raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
         return None
 
@@ -128,10 +139,11 @@ def _persist_inventory_entry(
                     return winner
         except SQLAlchemyError:
             db.rollback()
+        logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
         raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
-    except Exception:
+    except Exception as exc:
         db.rollback()
-        logger.error(ENTRY_ERROR_DETAIL)
+        logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
         raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
 
 
@@ -247,10 +259,7 @@ def register_inventory_entry(
     entry: InventoryEntryCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
-    idempotency_key: Annotated[
-        str | None,
-        Header(alias="Idempotency-Key", min_length=1, max_length=255),
-    ] = None,
+    idempotency_key: IdempotencyKeyHeader = None,
 ):
     key = idempotency_key.strip() if idempotency_key else None
     request_hash = hashlib.sha256(
@@ -266,12 +275,7 @@ def register_inventory_entry(
         db.query(Item).filter(Item.id == entry.producto_id).with_for_update().first()
     )
 
-    if producto is None or not producto.activo:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Producto inexistente o inactivo",
-        )
-
+    # A receipt outlives the product: replay it before checking the product.
     if key:
         existing_response = _resolve_existing_entry(
             db=db,
@@ -282,8 +286,19 @@ def register_inventory_entry(
         if existing_response is not None:
             return existing_response
 
+    if producto is None or not producto.activo:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Producto inexistente o inactivo",
+        )
+
     stock_anterior = producto.stock_actual
     stock_resultante = stock_anterior + entry.cantidad
+    if stock_resultante > MAX_STOCK:
+        raise HTTPException(
+            status_code=422,
+            detail="La cantidad supera el stock máximo permitido",
+        )
 
     movimiento = MovimientoInventario(
         producto_id=producto.id,

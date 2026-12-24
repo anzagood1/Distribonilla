@@ -10,6 +10,7 @@ engine = create_engine(
     pool_pre_ping=True,  # Verifica que la conexión esté viva antes de usarla
     pool_size=5,  # Límite de conexiones concurrentes para no saturar Supabase
     max_overflow=10,
+    hide_parameters=True,  # Los errores no muestran los datos enviados
 )
 
 # SessionLocal es la clase que generará las sesiones individuales por cada request

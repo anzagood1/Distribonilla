@@ -14,9 +14,11 @@ def utc_bounds(
     def midnight(day: date) -> datetime:
         return datetime.combine(day, time.min, GUAYAQUIL).astimezone(UTC)
 
+    # The day after date.max does not exist, and nothing can be later: no upper bound.
+    has_end = to_date is not None and to_date < date.max
     return (
         midnight(from_date) if from_date else None,
-        midnight(to_date + timedelta(days=1)) if to_date else None,
+        midnight(to_date + timedelta(days=1)) if has_end else None,
     )
 
 

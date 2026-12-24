@@ -1,10 +1,32 @@
 """Shared transaction helpers. The caller owns commit and rollback."""
+
+from typing import Annotated
+
 import sqlalchemy
+from fastapi import Header
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.inventory import IdempotencyKey, MovimientoInventario
 from app.models.item import Item
+
+# Rejects a key that is blank once trimmed: str.strip() also removes \x1c-\x1f.
+IdempotencyKeyHeader = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        min_length=1,
+        max_length=255,
+        pattern=r"[^\s\x1c-\x1f]",
+    ),
+]
+
+
+def error_class(error: Exception) -> str:
+    """Class names only: messages and parameters can carry private data."""
+    cause = getattr(error, "orig", None)
+    name = type(error).__name__
+    return f"{name} ({type(cause).__name__})" if cause else name
 
 
 def is_receipt_collision(db: Session, error: IntegrityError, key: str | None) -> bool:
