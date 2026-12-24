@@ -1,30 +1,115 @@
-# Distribonilla
+# DistriBonilla
 
-Plataforma integral para la gestión de inventarios y facturación de distribonilla. Este proyecto está estructurado separando la lógica del cliente (Frontend) y del servidor (Backend), pero manteniendo todo bajo un mismo control de versiones para facilitar el desarrollo continuo y la sincronización del equipo.
+Sistema web de ventas e inventario para una tienda de ropa. El repositorio reúne el cliente (`frontend/`) y el servidor (`backend/`).
 
----
+## Tecnologías
 
-## 🛠️ Stack Tecnológico
+- **Backend:** Python 3.11, [FastAPI](https://fastapi.tiangolo.com/), [SQLAlchemy](https://www.sqlalchemy.org/) y [Alembic](https://alembic.sqlalchemy.org/).
+- **Base de datos y autenticación:** PostgreSQL y Auth de [Supabase](https://supabase.com/).
+- **Frontend:** [React 19](https://react.dev/), TypeScript y [Vite](https://vite.dev/).
 
-### Backend
-* **Framework:** [FastAPI](https://fastapi.tiangolo.com/) (Python) - *Elegido por su alto rendimiento y validación automática de datos con Pydantic.*
-* **Base de Datos:** [PostgreSQL](https://www.postgresql.org/) alojado en [Supabase](https://supabase.com/).
-* **ORM & Migraciones:** [SQLAlchemy](https://www.sqlalchemy.org/) para manejo de datos y [Alembic](https://alembic.sqlalchemy.org/en/latest/) para el control de versiones de la base de datos.
-* **Autenticación:** Supabase Auth (JWT validado en FastAPI).
+## Requisitos
 
-### Frontend
-* **Framework:** [React 18](https://react.dev/) con [TypeScript](https://www.typescriptlang.org/).
-* **Build Tool:** [Vite](https://vitejs.dev/) - *Para tiempos de carga y recarga ultrarrápidos en desarrollo.*
-* **Peticiones HTTP:** Axios / Supabase JS Client.
-* **Estilos:** CSS/Tailwind CSS *(Ajustar según lo que decida el equipo)*.
+- **Python 3.11** (la versión de Render y de las pruebas).
+- **Node.js 24** (`frontend/.node-version`). El CI usa Node 22.
+- **Git**.
+- **Docker**, solo para las pruebas de PostgreSQL.
 
----
+Los comandos son para PowerShell en Windows y parten de la raíz del repositorio.
 
-## 📋 Requisitos Previos
+## Instalación
 
-Asegúrate de tener instalado en tu máquina lo siguiente:
-* **Python 3.10+**
-* **Node.js 18+** (Recomendado versión LTS)
-* **Git**
+```powershell
+cd backend
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+cd ..\frontend
+npm ci
+cd ..
+```
 
----
+## Variables de entorno
+
+Copia las plantillas y pide los valores al equipo. Los archivos `.env` no se suben a Git.
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend\.env.example backend\.env
+```
+
+| Archivo | Variable | Para qué sirve |
+|---|---|---|
+| `.env` (frontend) | `VITE_API_URL` | Dirección del backend. Vacía: `http://127.0.0.1:8000` |
+| `.env` y `backend/.env` | `VITE_SUPABASE_URL` | Dirección del proyecto de Supabase |
+| `.env` y `backend/.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
+| `backend/.env` | `DATABASE_URL` | Conexión a PostgreSQL |
+| `backend/.env` | `CORS_ORIGINS` | Orígenes adicionales permitidos, separados por comas. `localhost:5173` ya está permitido |
+
+`DATABASE_URL` lleva el driver `psycopg2` en el prefijo:
+
+```text
+postgresql+psycopg2://USUARIO:CLAVE@SERVIDOR:PUERTO/BASE
+```
+
+Las variables `VITE_` del frontend quedan visibles en el navegador: nunca pongas ahí claves privadas.
+
+## Ejecutar en local
+
+Backend, en una terminal (documentación de la API en <http://127.0.0.1:8000/docs>):
+
+```powershell
+cd backend
+.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+Frontend, en otra terminal (<http://localhost:5173>):
+
+```powershell
+cd frontend
+npm run dev
+```
+
+## Base de datos
+
+Las migraciones de `backend/alembic/versions` no crean `usuarios` ni `movimientos_inventario`, así que `alembic upgrade head` falla en una base vacía. No las ejecutes contra la base compartida sin acordarlo con el equipo.
+
+## Pruebas y revisiones
+
+Frontend:
+
+```powershell
+cd frontend
+npm run lint
+npm run build
+npm run test:components
+npm test
+```
+
+Backend. Los valores de abajo son ficticios: las pruebas no usan Supabase.
+
+```powershell
+cd backend
+.venv\Scripts\python -m pip install -r requirements-ci.lock
+$env:DATABASE_URL = "postgresql+psycopg2://127.0.0.1:1/distribonilla_test"
+$env:VITE_SUPABASE_URL = "http://127.0.0.1:1"
+$env:VITE_SUPABASE_PUBLISHABLE_KEY = "prueba"
+.venv\Scripts\python -m pytest
+```
+
+Las pruebas de PostgreSQL se omiten si no hay una base desechable. Para incluirlas, en la misma terminal:
+
+```powershell
+docker run -d --rm --name distribonilla-pruebas -p 127.0.0.1:55432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=grupo511_test_local postgres:17
+$env:DISTRIBONILLA_TEST_DATABASE_URL = "postgresql+psycopg2://postgres@127.0.0.1:55432/grupo511_test_local"
+.venv\Scripts\python -m pytest
+docker stop distribonilla-pruebas
+```
+
+El CI revisa el estilo con Ruff 0.1.3, una versión distinta de la de `requirements.txt`:
+
+```powershell
+cd backend
+.venv\Scripts\python -m pip install ruff==0.1.3
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
+```
