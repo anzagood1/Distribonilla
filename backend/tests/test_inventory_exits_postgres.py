@@ -37,11 +37,12 @@ def pg_api():
         or url.query
     ):
         pytest.fail("Refusing to run against a non-disposable database")
-    schema = "test_" + uuid.uuid4().hex
-    admin_engine = create_engine(url)
-    with admin_engine.begin() as conn:
-        conn.execute(text(f'CREATE SCHEMA "{schema}"'))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
+    # One database per test: receipts are only recognized in `public`.
+    name = "grupo511_test_" + uuid.uuid4().hex
+    admin_engine = create_engine(url, isolation_level="AUTOCOMMIT")
+    with admin_engine.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    engine = create_engine(url.set(database=name))
     Base.metadata.create_all(engine)
     with engine.begin() as conn:
         conn.execute(
@@ -104,8 +105,8 @@ def pg_api():
     yield engine, factory
     app.dependency_overrides.clear()
     engine.dispose()
-    with admin_engine.begin() as conn:
-        conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+    with admin_engine.connect() as conn:
+        conn.execute(text(f'DROP DATABASE "{name}"'))
     admin_engine.dispose()
 
 

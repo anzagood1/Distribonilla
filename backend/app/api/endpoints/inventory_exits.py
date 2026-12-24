@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, status
-from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -14,6 +13,7 @@ from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
 from app.schemas.inventory import InventoryEntryResponse
 from app.schemas.inventory_exits import InventoryExitCreate
+from app.services.inventory_writes import flush_movement, is_receipt_collision
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -125,14 +125,7 @@ def _register_inventory_exit(
             stock_anterior=before,
             stock_resultante=before - exit_request.cantidad,
         )
-        db.add(movement)
-        db.flush()
-        # PostgreSQL's AFTER INSERT trigger owns the stock adjustment.
-        db.refresh(product, attribute_names=["stock_actual"])
-        if product.stock_actual != movement.stock_resultante:
-            raise HTTPException(
-                status_code=500, detail="No fue posible registrar la salida"
-            )
+        flush_movement(db, product, movement)
 
         if key:
             body = InventoryEntryResponse.model_validate(movement).model_dump(
@@ -159,57 +152,37 @@ def _register_inventory_exit(
         raise
     except IntegrityError as exc:
         db.rollback()
-        diagnostic = getattr(exc.orig, "diag", None)
-        index_name = getattr(diagnostic, "constraint_name", None)
-        if (
-            key
-            and getattr(exc.orig, "pgcode", None) == "23505"
-            and getattr(diagnostic, "table_name", None) == "idempotency_keys"
-            and index_name
-        ):
-            try:
-                indexes = inspect(db.connection()).get_indexes(
-                    "idempotency_keys", schema=getattr(diagnostic, "schema_name", None)
+        try:
+            if is_receipt_collision(db, exc, key):
+                existing = (
+                    db.query(IdempotencyKey).filter(IdempotencyKey.key == key).first()
                 )
-                key_index = any(
-                    index.get("name") == index_name
-                    and index.get("unique")
-                    and index.get("column_names") == ["key"]
-                    and not index.get("dialect_options", {}).get("postgresql_where")
-                    for index in indexes
-                )
-                if key_index:
-                    existing = (
-                        db.query(IdempotencyKey)
-                        .filter(IdempotencyKey.key == key)
-                        .first()
-                    )
-                    if existing is not None:
-                        expires_at = existing.expires_at
-                        if expires_at.tzinfo is None:
-                            expires_at = expires_at.replace(tzinfo=UTC)
-                        if expires_at <= datetime.now(UTC):
-                            if retry_expired:
-                                return _register_inventory_exit(
-                                    exit_request,
-                                    db,
-                                    current_user,
-                                    idempotency_key,
-                                    False,
-                                )
-                        elif (
-                            existing.request_hash == request_hash
-                            and existing.route == EXIT_ROUTE
-                            and existing.user_id == current_user.id
-                        ):
-                            return existing.response_body
-                        else:
-                            raise HTTPException(
-                                status_code=409,
-                                detail="La clave de idempotencia ya fue utilizada con otro contenido",
-                            ) from exc
-            except SQLAlchemyError:
-                db.rollback()
+                if existing is not None:
+                    expires_at = existing.expires_at
+                    if expires_at.tzinfo is None:
+                        expires_at = expires_at.replace(tzinfo=UTC)
+                    if expires_at <= datetime.now(UTC):
+                        if retry_expired:
+                            return _register_inventory_exit(
+                                exit_request,
+                                db,
+                                current_user,
+                                idempotency_key,
+                                False,
+                            )
+                    elif (
+                        existing.request_hash == request_hash
+                        and existing.route == EXIT_ROUTE
+                        and existing.user_id == current_user.id
+                    ):
+                        return existing.response_body
+                    else:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="La clave de idempotencia ya fue utilizada con otro contenido",
+                        ) from exc
+        except SQLAlchemyError:
+            db.rollback()
         logger.error("No fue posible registrar la salida por un error de integridad")
         raise HTTPException(
             status_code=500, detail="No fue posible registrar la salida"

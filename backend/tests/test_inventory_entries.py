@@ -255,7 +255,7 @@ def test_idempotency_query_failure_returns_500():
     assert exc.value.status_code == 500
 
 
-def test_integrity_error_returns_409():
+def test_unidentified_integrity_error_without_key_returns_500():
     product = Item(id=1, activo=True, stock_actual=20)
     db = make_db(product)
     db.flush.side_effect = IntegrityError("insert", {}, Exception("duplicate"))
@@ -264,7 +264,7 @@ def test_integrity_error_returns_409():
     with pytest.raises(HTTPException) as exc:
         register_inventory_entry(entry, db, Usuario(id=7, activo=True))
 
-    assert exc.value.status_code == 409
+    assert exc.value.status_code == 500
     db.rollback.assert_called_once()
 
 
