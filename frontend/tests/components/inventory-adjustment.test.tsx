@@ -281,6 +281,42 @@ it.each(['rejected', 'conflict', 'expired'] as const)(
   }
 );
 
+it('explains a retry without a usable session and keeps the same pending key', async () => {
+  mocks.registerInventoryExit.mockResolvedValueOnce('uncertain').mockResolvedValueOnce('actor');
+  render(catalog());
+  fireEvent.click(await openExit('3'));
+  fireEvent.click(await retry());
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'No se pudo comprobar tu sesión. El movimiento sigue pendiente: revisa tu conexión o vuelve a iniciar sesión y reintenta.');
+  expect(screen.getByText('Movimiento sin confirmar: salida de 3 unidades del producto #8.')).toBeTruthy();
+
+  fireEvent.click(await retry());
+  await screen.findByText('Movimiento confirmado.');
+  expect(screen.queryByRole('alert')).toBeNull();
+  const keys = mocks.registerInventoryExit.mock.calls.map(([, intent]) => intent.key);
+  expect(keys).toEqual([keys[0], keys[0], keys[0]]);
+});
+
+it('blames the connection or the session when a first send never leaves', async () => {
+  mocks.registerInventoryExit.mockResolvedValueOnce('actor');
+  render(catalog());
+  fireEvent.click(await openExit('3'));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'No se envió el movimiento. Comprueba tu conexión y tu sesión.');
+  expect(screen.queryByRole('button', { name: 'Reintentar movimiento' })).toBeNull();
+});
+
+it('keeps an open draft when the tab returns with the same token', async () => {
+  const view = render(catalog());
+  await openExit('5');
+  const draft = screen.getByRole('dialog');
+  view.rerender(catalog());
+  expect(screen.getByRole('dialog')).toBe(draft);
+  expect(screen.getByLabelText<HTMLInputElement>('Cantidad').value).toBe('5');
+  await act(async () => {});
+  expect(mocks.getProducts).toHaveBeenCalledTimes(1);
+});
+
 it('hides uncertain recovery during renewal, then preserves exact actor, payload and key without auto-send', async () => {
   mocks.registerInventoryExit.mockResolvedValueOnce('uncertain');
   const view = render(catalog());

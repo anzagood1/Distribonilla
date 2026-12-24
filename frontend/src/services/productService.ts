@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import axios, { AxiosError, isAxiosError } from 'axios';
 import type {
   InventoryEntryCreate,
@@ -33,6 +34,8 @@ export type InventoryRead = Readonly<{ actor: string; signal: AbortSignal }>;
 async function authorizeRead({ actor, signal }: InventoryRead) {
   const auth = await supabase?.auth.getSession();
   const session = auth?.data.session;
+  // An expired token that could not be renewed offline is a connection problem, not a denial.
+  if (isAuthRetryableFetchError(auth?.error)) throw new AxiosError('Network Error', AxiosError.ERR_NETWORK);
   if (!actor || auth?.error || session?.user?.id !== actor || !session.access_token?.trim() ||
       (session.expires_at !== undefined && session.expires_at <= Date.now() / 1000)) {
     throw new AxiosError('Inventory session unavailable', 'ERR_INVENTORY_SESSION');

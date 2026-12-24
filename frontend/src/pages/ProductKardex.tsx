@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, CalendarDays, Home, RefreshCw, X } from 'lucide-react';
 import { getProductMovements, getProducts, type InventoryRead } from '../services/productService';
 import {
-  inventoryAccessDenied, inventorySessionRequired, useAuthorizedInventoryRead, useInventoryAuthorization,
+  inventoryAccessDenied, inventoryConnectionHelp, inventorySessionRequired, useAuthorizedInventoryRead,
+  useInventoryAuthorization,
 } from '../auth/useAuthorizedInventoryRead';
 
 function formatDate(value: string) {
@@ -57,7 +58,10 @@ function ProductKardex() {
   } else if (error) {
     movementContent = (
       <div className="catalog-error" role="alert">
-        <strong>{error}</strong>
+        <div>
+          <strong>{error}</strong>
+          {inventory.status === 'error' && <p>{inventoryConnectionHelp}</p>}
+        </div>
         <button
           type="button"
           className="secondary-button"

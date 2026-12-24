@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  inventoryAccessDenied, inventorySessionRequired, useAuthorizedInventoryRead, useInventoryAuthorization,
+  inventoryAccessDenied, inventoryConnectionHelp, inventorySessionRequired, useAuthorizedInventoryRead,
+  useInventoryAuthorization,
 } from '../auth/useAuthorizedInventoryRead';
 import { getProducts } from '../services/productService';
 import {
@@ -36,6 +37,7 @@ function ProductCatalog() {
   const recoveryRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [unsentRetry, setUnsentRetry] = useState('');
   const inventory = useAuthorizedInventoryRead(authorization, getProducts, String(reloadKey) + ':' + revision);
   const products = inventory.data ?? noProducts;
   const pending = inventory.data ? activity?.pending : undefined;
@@ -99,7 +101,7 @@ function ProductCatalog() {
           <div className="error-icon"><AlertCircle size={22} /></div>
           <div>
             <strong>{error}</strong>
-            {inventory.status === 'error' && <p>Comprueba la conexión con el servidor e inténtalo de nuevo.</p>}
+            {inventory.status === 'error' && <p>{inventoryConnectionHelp}</p>}
           </div>
           <button
             type="button"
@@ -263,12 +265,18 @@ function ProductCatalog() {
             </p>
             {pending.phase !== 'sending' && (
               <>
+                {pending.phase === 'uncertain' && unsentRetry === pending.key && (
+                  <p role="alert">No se pudo comprobar tu sesión. El movimiento sigue pendiente: revisa tu conexión o vuelve a iniciar sesión y reintenta.</p>
+                )}
                 <p>Revisa el Kardex y las existencias antes de registrar el movimiento de nuevo.</p>
                 <p>No recargues la página hasta resolverlo. Si no puedes confirmarlo, contacta a soporte.</p>
                 <div className="inventory-adjustment-actions">
                   {pending.phase === 'uncertain' && (
                     <button type="button" className="primary-button"
-                      onClick={() => void retryInventoryMovement(pending.actor, pending.key)}>
+                      onClick={async () => {
+                        const outcome = await retryInventoryMovement(pending.actor, pending.key);
+                        setUnsentRetry(outcome === 'actor' ? pending.key : '');
+                      }}>
                       Reintentar movimiento
                     </button>
                   )}

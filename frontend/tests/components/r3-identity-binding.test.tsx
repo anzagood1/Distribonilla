@@ -1,5 +1,5 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import type { Session } from '@supabase/supabase-js';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import axios, { AxiosError, type AxiosAdapter } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,7 +82,7 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     if (view === 'catalog') expect(screen.getByText('2 unidades').classList.contains('stock-low')).toBe(true);
     sent.length = 0;
     getSession.mockClear().mockResolvedValue(result(b));
-    await act(async () => ui.rerender(page(view, session('a'))));
+    await act(async () => ui.rerender(page(view, session('a', 3))));
     expect(getSession).toHaveBeenCalledTimes(paths.length);
     expect(sent).toEqual([]);
     expect(screen.getByText(inventoryAccessDenied)).toBeTruthy();
@@ -129,13 +129,25 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     const ui = render(page(view, a));
     await screen.findByText('Product a');
     status = code;
-    ui.rerender(page(view, session('a')));
+    ui.rerender(page(view, session('a', 3)));
     await screen.findByText(inventoryAccessDenied);
     expect(sent).toHaveLength(2 * paths.length);
     expect(screen.queryByText('Product a')).toBeNull();
     status = 200;
     getSession.mockResolvedValue(result(renewed));
     ui.rerender(page(view, renewed));
+    await screen.findByText('Product renewed');
+  });
+
+  it('blames the connection when an expired session cannot be renewed offline', async () => {
+    getSession.mockResolvedValue({ ...result(null), error: new AuthRetryableFetchError('Failed to fetch', 0) });
+    render(page(view, a));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Comprueba la conexión con el servidor e inténtalo de nuevo.');
+    expect(alert.textContent).not.toContain(inventoryAccessDenied);
+    expect(sent).toEqual([]);
+    getSession.mockResolvedValue(result(renewed));
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await screen.findByText('Product renewed');
   });
 });

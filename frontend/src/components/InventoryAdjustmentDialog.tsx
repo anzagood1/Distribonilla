@@ -91,7 +91,7 @@ function InventoryAdjustmentDialog({
     const outcome = await startInventoryMovement(actor, draft);
     if (outcome === 'busy') return;
     if (outcome === 'stock') setError('Stock insuficiente.');
-    else if (outcome === 'actor') setError('No se envió el movimiento. Comprueba tu sesión.');
+    else if (outcome === 'actor') setError('No se envió el movimiento. Comprueba tu conexión y tu sesión.');
     else if (outcome === 'rejected') setError('No se pudo registrar el movimiento. Revisa los datos.');
     else onClose();
   };

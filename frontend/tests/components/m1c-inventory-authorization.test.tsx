@@ -151,6 +151,14 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
     await screen.findByText(sample.nombre, { exact: true });
   });
 
+  it('keeps the snapshot when the tab returns with a new session object and the same token', async () => {
+    const view = await loadVisible();
+    view.rerender(page(kind, session(active.user.id)));
+    expect(screen.getByText(sample.nombre, { exact: true })).toBeTruthy();
+    await act(async () => {});
+    expect(mock.getProducts).toHaveBeenCalledTimes(1);
+  });
+
   it('requires a successful read for a replacement actor the service denies', async () => {
     const view = await loadVisible();
     readError(kind, deny(403));

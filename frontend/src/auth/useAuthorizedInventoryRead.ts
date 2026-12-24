@@ -9,17 +9,19 @@ type ReadResult<T> =
   | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'error'; data: null };
 
 export const inventoryAccessDenied = 'Esta sesión no está autorizada para consultar el inventario.';
+export const inventoryConnectionHelp = 'Comprueba la conexión con el servidor e inténtalo de nuevo.';
 export const inventorySessionRequired = 'Inicia sesión para consultar el inventario.';
 
 export function useInventoryAuthorization(): Authorization | null {
   const auth = useContext(AuthContext);
   const session = auth?.session;
-  const actor = !auth?.loading && session?.access_token && session.user.id === auth?.user?.id
+  const token = session?.access_token;
+  const actor = !auth?.loading && token && session.user.id === auth?.user?.id
     ? auth?.user?.id : undefined;
 
-  // AuthProvider supplies a new Session on auth changes, including same-user renewal.
+  // Returning to the tab yields a new Session with the same token; only a new user or token revokes reads.
   // The opaque read authority retains the actor ID, never the session or its credentials.
-  return useMemo(() => actor && session ? { actor } : null, [actor, session]);
+  return useMemo(() => actor && token ? { actor } : null, [actor, token]);
 }
 
 export function useAuthorizedInventoryRead<T>(
