@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
-import { isAxiosError } from 'axios';
 import { X } from 'lucide-react';
 import {
-  registerInventoryEntry,
-  registerInventoryExit,
-} from '../services/productService';
+  isInventoryMovementSending,
+  startInventoryMovement,
+} from '../services/inventoryMovementIntent';
 import type {
-  InventoryEntryCreate,
   InventoryExitCreate,
   Product,
 } from '../types/product';
@@ -14,10 +12,11 @@ import type {
 export type InventoryAdjustmentType = 'entrada' | 'salida';
 
 interface InventoryAdjustmentDialogProps {
-  readonly product: Product;
+  readonly product: Product | undefined;
   readonly type: InventoryAdjustmentType;
   readonly onClose: () => void;
-  readonly onSaved: () => void;
+  readonly actor: string;
+  readonly saving: boolean;
 }
 
 function isExitReason(reason: string): reason is InventoryExitCreate['motivo'] {
@@ -39,54 +38,32 @@ function getValidationError(
   if (type === 'entrada' && !reason.trim()) {
     return 'Indica el motivo de la entrada.';
   }
-  if (type === 'salida' && !isExitReason(reason)) {
-    return 'Selecciona un motivo válido para la salida.';
-  }
   return null;
-}
-
-async function sendAdjustment(
-  type: InventoryAdjustmentType,
-  request: InventoryEntryCreate
-): Promise<void> {
-  if (type === 'entrada') {
-    await registerInventoryEntry(request);
-    return;
-  }
-  if (!isExitReason(request.motivo)) {
-    throw new Error('El motivo de salida no es válido.');
-  }
-  const exit: InventoryExitCreate = { ...request, motivo: request.motivo };
-  await registerInventoryExit(exit);
-}
-
-function getRequestErrorMessage(error: unknown): string {
-  if (!isAxiosError(error)) {
-    console.error('Error al ajustar el inventario:', error);
-    return 'No se pudo actualizar el inventario. Inténtalo de nuevo.';
-  }
-  const detail = error.response?.data?.detail;
-  return typeof detail === 'string'
-    ? detail
-    : 'No se pudo actualizar el inventario. Inténtalo de nuevo.';
 }
 
 function InventoryAdjustmentDialog({
   product,
   type,
   onClose,
-  onSaved,
+  actor,
+  saving,
 }: InventoryAdjustmentDialogProps) {
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState(type === 'salida' ? 'ajuste' : '');
   const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  const ready = product !== undefined;
   useEffect(() => {
     dialogRef.current?.showModal();
-  }, []);
+  }, [ready]);
+
+  // Keep the draft, never the old stock or its validation feedback, during revalidation.
+  if (!product) {
+    if (error) setError('');
+    return null;
+  }
 
   const submitAdjustment = async (): Promise<void> => {
     const amount = Number(quantity);
@@ -101,22 +78,22 @@ function InventoryAdjustmentDialog({
       return;
     }
 
-    setSaving(true);
-    setError('');
-    try {
-      const request: InventoryEntryCreate = {
-        producto_id: product.id,
-        cantidad: amount,
-        motivo: reason,
-        notas: notes.trim() || null,
-      };
-      await sendAdjustment(type, request);
-      onSaved();
-    } catch (requestError) {
-      setError(getRequestErrorMessage(requestError));
-    } finally {
-      setSaving(false);
+    const movement = { producto_id: product.id, cantidad: amount, notas: notes.trim() || null };
+    const draft = type === 'entrada'
+      ? { type, payload: { ...movement, motivo: reason.trim() } }
+      : isExitReason(reason) ? { type, payload: { ...movement, motivo: reason } } : null;
+    if (!draft) {
+      setError('Selecciona un motivo válido para la salida.');
+      return;
     }
+
+    setError('');
+    const outcome = await startInventoryMovement(actor, draft);
+    if (outcome === 'busy') return;
+    if (outcome === 'stock') setError('Stock insuficiente.');
+    else if (outcome === 'actor') setError('No se envió el movimiento. Comprueba tu sesión.');
+    else if (outcome === 'rejected') setError('No se pudo registrar el movimiento. Revisa los datos.');
+    else onClose();
   };
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
@@ -132,6 +109,7 @@ function InventoryAdjustmentDialog({
       className="inventory-adjustment-dialog"
       aria-labelledby="inventory-adjustment-title"
       onClose={onClose}
+      onCancel={(event) => { if (isInventoryMovementSending(actor)) event.preventDefault(); }}
     >
       <header className="inventory-adjustment-header">
         <div>
@@ -153,6 +131,7 @@ function InventoryAdjustmentDialog({
         {product.nombre} · Stock actual: <strong>{product.stock_actual}</strong>
       </p>
 
+      <div role="status">{saving ? 'Guardando movimiento…' : null}</div>
       <form className="inventory-adjustment-form" onSubmit={handleSubmit} noValidate>
         <label htmlFor="inventory-adjustment-quantity">
           <span className="inventory-adjustment-label">Cantidad</span>
@@ -165,6 +144,7 @@ function InventoryAdjustmentDialog({
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
             required
+            disabled={saving}
             autoFocus
           />
         </label>
@@ -176,6 +156,7 @@ function InventoryAdjustmentDialog({
               id="inventory-adjustment-reason"
               type="text"
               maxLength={500}
+              disabled={saving}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="Ej. Compra o devolución"
@@ -187,6 +168,7 @@ function InventoryAdjustmentDialog({
             <span className="inventory-adjustment-label">Motivo</span>
             <select
               id="inventory-adjustment-reason"
+              disabled={saving}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             >
@@ -202,6 +184,7 @@ function InventoryAdjustmentDialog({
           <textarea
             id="inventory-adjustment-notes"
             maxLength={2000}
+            disabled={saving}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             rows={3}

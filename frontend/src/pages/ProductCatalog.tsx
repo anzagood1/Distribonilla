@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -13,42 +13,53 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import {
+  inventoryAccessDenied, inventorySessionRequired, useAuthorizedInventoryRead, useInventoryAuthorization,
+} from '../auth/useAuthorizedInventoryRead';
 import { getProducts } from '../services/productService';
+import {
+  expireInventoryMovement, reconcileInventoryMovement, retryInventoryMovement, useInventoryMovement,
+} from '../services/inventoryMovementIntent';
 import InventoryAdjustmentDialog, {
   type InventoryAdjustmentType,
 } from '../components/InventoryAdjustmentDialog';
 import type { Product } from '../types/product';
 
+const noProducts: Product[] = [];
+
 function ProductCatalog() {
   const navigate = useNavigate();
-  const [products, setProducts] = useState<Product[]>([]);
+  const authorization = useInventoryAuthorization();
+  const actor = authorization?.actor;
+  const activity = useInventoryMovement(actor);
+  const revision = activity?.revision ?? 0;
+  const recoveryRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const inventory = useAuthorizedInventoryRead(authorization, getProducts, String(reloadKey) + ':' + revision);
+  const products = inventory.data ?? noProducts;
+  const pending = inventory.data ? activity?.pending : undefined;
+  const loading = inventory.status === 'loading';
+  const error = inventory.status === 'denied' ? inventoryAccessDenied
+    : inventory.status === 'error' ? 'No se pudieron cargar los productos.'
+      : inventory.status === 'no-session' ? inventorySessionRequired : '';
   const [adjustment, setAdjustment] = useState<{
-    product: Product;
+    actor: string;
+    productId: number;
     type: InventoryAdjustmentType;
   } | null>(null);
 
+  const ownAdjustment = adjustment?.actor === actor ? adjustment : null;
+  const adjustedProduct = ownAdjustment
+    ? products.find((product) => product.id === ownAdjustment.productId) : undefined;
+  const activeAdjustment = loading || adjustedProduct ? ownAdjustment : null;
+
   useEffect(() => {
-    const loadProducts = async () => {
-      try {
-        setLoading(true);
-        setError('');
-
-        const data = await getProducts();
-        setProducts(data);
-      } catch (err: unknown) {
-        console.error('Error al cargar los productos:', err);
-        setError('No se pudieron cargar los productos.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void loadProducts();
-  }, [reloadKey]);
+    if (pending && !activeAdjustment) {
+      expireInventoryMovement(pending.actor, pending.key);
+      recoveryRef.current?.focus();
+    }
+  }, [pending, activeAdjustment]);
 
   const filteredProducts = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
@@ -88,7 +99,7 @@ function ProductCatalog() {
           <div className="error-icon"><AlertCircle size={22} /></div>
           <div>
             <strong>{error}</strong>
-            <p>Comprueba la conexión con el servidor e inténtalo de nuevo.</p>
+            {inventory.status === 'error' && <p>Comprueba la conexión con el servidor e inténtalo de nuevo.</p>}
           </div>
           <button
             type="button"
@@ -172,7 +183,8 @@ function ProductCatalog() {
                     <button
                       type="button"
                       className="stock-adjust-button stock-add"
-                      onClick={() => setAdjustment({ product, type: 'entrada' })}
+                      onClick={() => { if (actor) setAdjustment({ actor, productId: product.id, type: 'entrada' }); }}
+                      disabled={!actor || Boolean(pending)}
                       aria-label={`Aumentar stock de ${product.nombre}`}
                     >
                       <Plus size={14} /> Entrada
@@ -180,8 +192,8 @@ function ProductCatalog() {
                     <button
                       type="button"
                       className="stock-adjust-button stock-remove"
-                      onClick={() => setAdjustment({ product, type: 'salida' })}
-                      disabled={product.stock_actual === 0}
+                      onClick={() => { if (actor) setAdjustment({ actor, productId: product.id, type: 'salida' }); }}
+                      disabled={!actor || Boolean(pending) || product.stock_actual === 0}
                       aria-label={`Disminuir stock de ${product.nombre}`}
                     >
                       <Minus size={14} /> Salida
@@ -241,12 +253,48 @@ function ProductCatalog() {
           </button>
         </section>
 
+        <div role="status">{activity?.confirmed ? 'Movimiento confirmado.' : null}</div>
+        {pending && !activeAdjustment && (
+          <section ref={recoveryRef} tabIndex={-1} aria-label="Movimiento pendiente" className="form-card">
+            <p role="status">
+              {pending.phase === 'sending'
+                ? 'Confirmando movimiento…'
+                : `${pending.phase === 'reconcile' ? 'Movimiento por conciliar' : 'Movimiento sin confirmar'}: ${pending.type} de ${pending.payload.cantidad} unidades del producto #${pending.payload.producto_id}.`}
+            </p>
+            {pending.phase !== 'sending' && (
+              <>
+                <p>Revisa el Kardex y las existencias antes de registrar el movimiento de nuevo.</p>
+                <p>No recargues la página hasta resolverlo. Si no puedes confirmarlo, contacta a soporte.</p>
+                <div className="inventory-adjustment-actions">
+                  {pending.phase === 'uncertain' && (
+                    <button type="button" className="primary-button"
+                      onClick={() => void retryInventoryMovement(pending.actor, pending.key)}>
+                      Reintentar movimiento
+                    </button>
+                  )}
+                  <button type="button" className="secondary-button"
+                    onClick={() => void navigate(`/productos/${pending.payload.producto_id}/kardex`)}>
+                    Abrir Kardex para conciliar
+                  </button>
+                  <button type="button" className="secondary-button"
+                    onClick={() => {
+                      reconcileInventoryMovement(pending.actor, pending.key);
+                      setReloadKey((value) => value + 1);
+                    }}>
+                    Ya revisé el Kardex y las existencias
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
         <section className="metrics-grid" aria-label="Resumen del inventario">
           <article className="metric-card metric-primary">
             <span className="metric-icon"><Boxes size={20} /></span>
             <div>
               <span>Total de productos</span>
-              <strong>{loading ? '—' : products.length}</strong>
+              <strong>{!inventory.data ? '—' : products.length}</strong>
             </div>
             <ArrowUpRight className="metric-arrow" size={18} />
           </article>
@@ -254,14 +302,14 @@ function ProductCatalog() {
             <span className="metric-icon metric-success"><Boxes size={20} /></span>
             <div>
               <span>Existencias</span>
-              <strong>{loading ? '—' : products.reduce((sum, product) => sum + product.stock_actual, 0)}</strong>
+              <strong>{!inventory.data ? '—' : products.reduce((sum, product) => sum + product.stock_actual, 0)}</strong>
             </div>
           </article>
           <article className="metric-card">
             <span className="metric-icon metric-warning"><AlertCircle size={20} /></span>
             <div>
               <span>Stock bajo</span>
-              <strong>{loading ? '—' : products.filter((product) => product.stock_actual <= product.stock_minimo).length}</strong>
+              <strong>{!inventory.data ? '—' : products.filter((product) => product.stock_actual <= product.stock_minimo).length}</strong>
             </div>
           </article>
         </section>
@@ -291,15 +339,13 @@ function ProductCatalog() {
           {renderCatalog()}
         </section>
       </div>
-      {adjustment && (
+      {activeAdjustment && (
         <InventoryAdjustmentDialog
-          product={adjustment.product}
-          type={adjustment.type}
-          onClose={() => setAdjustment(null)}
-          onSaved={() => {
-            setAdjustment(null);
-            setReloadKey((value) => value + 1);
-          }}
+          product={adjustedProduct}
+          type={activeAdjustment.type}
+          actor={activeAdjustment.actor}
+          saving={pending?.phase === 'sending'}
+          onClose={() => setAdjustment((current) => current === activeAdjustment ? null : current)}
         />
       )}
     </main>

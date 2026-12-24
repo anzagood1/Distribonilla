@@ -1,6 +1,15 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AuthContext } from '../../src/auth/AuthStore';
 import ProductCatalog from '../../src/pages/ProductCatalog';
+
+const user = { id: 'fixture-authorized', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' };
+const auth = {
+  user, session: { user, access_token: 'fixture-access', refresh_token: 'fixture-refresh',
+    token_type: 'bearer', expires_in: 3600 },
+  loading: false, configurationError: null,
+  login: async () => ({ error: null }), logout: async () => ({ error: null }),
+};
 
 const mocks = vi.hoisted(() => ({
   getProducts: vi.fn(),
@@ -44,7 +53,7 @@ it.each([
   async ({ stockActual, stockMinimo, expectedClass, expectedAlert }) => {
     mocks.getProducts.mockResolvedValue([product(stockActual, stockMinimo)]);
 
-    render(<ProductCatalog />);
+    render(<AuthContext.Provider value={auth}><ProductCatalog /></AuthContext.Provider>);
 
     const badge = await screen.findByText(`${stockActual} unidades`);
     expect(badge.classList.contains(expectedClass)).toBe(true);
