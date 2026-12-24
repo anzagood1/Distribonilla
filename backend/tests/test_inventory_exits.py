@@ -249,7 +249,7 @@ def test_unique_key_integrity_conflict_is_409(monkeypatch):
     inspector.get_indexes.return_value = [
         {"name": "some_unique_index", "unique": True, "column_names": ["key"]}
     ]
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
 
     with pytest.raises(HTTPException) as error:
         register_inventory_exit(entry(), db, Usuario(id=7, activo=True), "X")
@@ -261,8 +261,6 @@ def test_unique_key_integrity_conflict_is_409(monkeypatch):
 
 def test_unique_violation_on_unrelated_index_stays_500(monkeypatch):
     from sqlalchemy.exc import IntegrityError
-
-    import app.api.endpoints.inventory_exits as exits
 
     db, _, _ = make_db(Item(id=1, activo=True, stock_actual=5))
     cause = Exception("duplicate")
@@ -277,7 +275,7 @@ def test_unique_violation_on_unrelated_index_stays_500(monkeypatch):
     inspector.get_indexes.return_value = [
         {"name": "other_index", "unique": True, "column_names": ["movement_id"]}
     ]
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
     with pytest.raises(HTTPException) as error:
         register_inventory_exit(entry(), db, Usuario(id=7, activo=True), "X")
     assert error.value.status_code == 500
@@ -362,7 +360,7 @@ def test_race_recovery_respects_identity_route_and_expiry(monkeypatch, kind):
     inspector.get_indexes.return_value = [
         {"name": "unique_idx", "unique": True, "column_names": ["key"]}
     ]
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
     if kind == "identical":
         assert register_inventory_exit(
             request, db, Usuario(id=7, activo=True), "X"
@@ -397,8 +395,6 @@ def test_race_recovery_rejects_indexes_that_do_not_uniquely_cover_key(
 ):
     from sqlalchemy.exc import IntegrityError
 
-    import app.api.endpoints.inventory_exits as exits
-
     db, _, _ = make_db(Item(id=1, activo=True, stock_actual=5))
     cause = Exception("duplicate")
     cause.pgcode = "23505"
@@ -408,7 +404,7 @@ def test_race_recovery_rejects_indexes_that_do_not_uniquely_cover_key(
     db.flush.side_effect = IntegrityError("insert", {}, cause)
     inspector = Mock()
     inspector.get_indexes.return_value = [index]
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
     with pytest.raises(HTTPException) as error:
         register_inventory_exit(entry(), db, Usuario(id=7, activo=True), "X")
     assert error.value.status_code == 500
@@ -417,8 +413,6 @@ def test_race_recovery_rejects_indexes_that_do_not_uniquely_cover_key(
 
 def test_race_recovery_metadata_failure_rolls_back(monkeypatch):
     from sqlalchemy.exc import IntegrityError
-
-    import app.api.endpoints.inventory_exits as exits
 
     db, _, _ = make_db(Item(id=1, activo=True, stock_actual=5))
     cause = Exception("duplicate")
@@ -429,7 +423,7 @@ def test_race_recovery_metadata_failure_rolls_back(monkeypatch):
     db.flush.side_effect = IntegrityError("insert", {}, cause)
     inspector = Mock()
     inspector.get_indexes.side_effect = SQLAlchemyError("catalog unavailable")
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
     with pytest.raises(HTTPException) as error:
         register_inventory_exit(entry(), db, Usuario(id=7, activo=True), "X")
     assert error.value.status_code == 500
@@ -438,8 +432,6 @@ def test_race_recovery_metadata_failure_rolls_back(monkeypatch):
 
 def test_expired_race_retry_is_bounded(monkeypatch):
     from sqlalchemy.exc import IntegrityError
-
-    import app.api.endpoints.inventory_exits as exits
 
     db, _, _ = make_db(Item(id=1, activo=True, stock_actual=5))
     expired = IdempotencyKey(
@@ -463,7 +455,7 @@ def test_expired_race_retry_is_bounded(monkeypatch):
     inspector.get_indexes.return_value = [
         {"name": "idx", "unique": True, "column_names": ["key"]}
     ]
-    monkeypatch.setattr(exits, "inspect", lambda _conn: inspector)
+    monkeypatch.setattr("sqlalchemy.inspect", lambda _conn: inspector)
     with pytest.raises(HTTPException) as error:
         register_inventory_exit(entry(), db, Usuario(id=7, activo=True), "X")
     assert error.value.status_code == 500

@@ -1,11 +1,16 @@
-import pytest
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
 
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import event, select, text
 from test_inventory_exits_postgres import pg_api, state  # noqa: F401
 
 from app.main import app
+from app.models.inventory import MovimientoInventario
+from app.models.item import Item
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("DISTRIBONILLA_TEST_DATABASE_URL"),
@@ -13,11 +18,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def post_entry(key="d8d3"):
+def post_entry(key="d8d3", product_id=1):
     with TestClient(app) as client:
         return client.post(
             "/api/v1/inventory/entries",
-            json={"producto_id": 1, "cantidad": 4, "motivo": "Compra"},
+            json={"producto_id": product_id, "cantidad": 4, "motivo": "Compra"},
             headers={"Idempotency-Key": key},
         )
 
@@ -82,3 +87,45 @@ def test_entry_fails_and_rolls_back_with_incompatible_trigger(
     print("MISSING_TRIGGER", response.status_code, result)
     assert response.status_code == 500
     assert result == (5, [], 0)
+
+
+def test_unrelated_integrity_error_is_not_reported_as_a_used_key(
+    request: pytest.FixtureRequest,
+):
+    engine, factory = request.getfixturevalue("pg_api")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE movimientos_inventario ADD CONSTRAINT solo_pruebas "
+                "CHECK (cantidad < 4)"
+            )
+        )
+    assert post_entry("unrelated").status_code == 500
+    assert state(factory) == (5, [], 0)
+
+
+def test_concurrent_entries_sharing_a_key_keep_one_effect(
+    request: pytest.FixtureRequest,
+):
+    engine, factory = request.getfixturevalue("pg_api")
+    with factory.begin() as session:
+        session.add(
+            Item(id=2, codigo="OTRO", nombre="Otro", precio_unitario=1, stock_actual=5)
+        )
+    barrier = threading.Barrier(2)
+
+    def sync_key_inserts(_conn, _cursor, statement, _params, _context, _many):
+        if statement.lstrip().upper().startswith("INSERT INTO IDEMPOTENCY_KEYS"):
+            barrier.wait(timeout=15)
+
+    event.listen(engine, "before_cursor_execute", sync_key_inserts)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(post_entry, "shared", i) for i in (1, 2)]
+            statuses = sorted(f.result(timeout=20).status_code for f in futures)
+    finally:
+        event.remove(engine, "before_cursor_execute", sync_key_inserts)
+    assert statuses == [201, 409]
+    with factory() as session:
+        assert sorted(session.scalars(select(Item.stock_actual))) == [5, 9]
+        assert len(session.scalars(select(MovimientoInventario)).all()) == 1

@@ -14,6 +14,7 @@ from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
 from app.schemas.inventory import InventoryEntryCreate, InventoryEntryResponse
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
+from app.services.inventory_writes import flush_movement, is_receipt_collision
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -26,11 +27,14 @@ def _resolve_existing_entry(
     key: str,
     request_hash: str,
     user_id: int,
+    *,
+    after_collision: bool = False,
 ) -> dict | None:
     try:
         existing = db.query(IdempotencyKey).filter(IdempotencyKey.key == key).first()
     except SQLAlchemyError:
-        logger.exception("No fue posible consultar la clave de idempotencia")
+        db.rollback()
+        logger.error("No fue posible consultar la clave de idempotencia")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No fue posible validar la clave de idempotencia",
@@ -44,9 +48,17 @@ def _resolve_existing_entry(
         expires_at = expires_at.replace(tzinfo=UTC)
 
     now = datetime.now(UTC)
-    if expires_at is not None and expires_at <= now:
-        db.delete(existing)
-        db.flush()
+    if expires_at is None:
+        raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL)
+    if expires_at <= now:
+        if after_collision:
+            return None
+        try:
+            db.delete(existing)
+            db.flush()
+        except SQLAlchemyError:
+            db.rollback()
+            raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
         return None
 
     if (
@@ -54,10 +66,6 @@ def _resolve_existing_entry(
         or existing.route != ENTRY_ROUTE
         or existing.user_id != user_id
     ):
-        logger.error(
-            "Idempotency key conflict: %s",
-            {"key": key, "request_hash": request_hash},
-        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="La clave de idempotencia ya fue utilizada con otro contenido",
@@ -72,15 +80,11 @@ def _persist_inventory_entry(
     movimiento: MovimientoInventario,
     key: str | None,
     request_hash: str,
-) -> None:
+) -> dict | None:
+    writing_receipt = False
+    actor_id = movimiento.usuario_id
     try:
-        db.add(movimiento)
-        db.flush()
-        db.refresh(producto, attribute_names=["stock_actual"])
-        if producto.stock_actual != movimiento.stock_resultante:
-            raise SQLAlchemyError(
-                "Inventory stock trigger returned an unexpected value"
-            )
+        flush_movement(db, producto, movimiento)
         producto.actualizado_en = datetime.now(UTC)
 
         if key:
@@ -109,28 +113,25 @@ def _persist_inventory_entry(
                     expires_at=datetime.now(UTC) + timedelta(hours=24),
                 )
             )
+            writing_receipt = True
 
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="La clave de idempotencia ya fue utilizada",
-        )
-    except SQLAlchemyError:
-        logger.exception(ENTRY_ERROR_DETAIL)
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=ENTRY_ERROR_DETAIL,
-        )
+        try:
+            if writing_receipt and key and is_receipt_collision(db, exc, key):
+                winner = _resolve_existing_entry(
+                    db, key, request_hash, actor_id, after_collision=True
+                )
+                if winner is not None:
+                    return winner
+        except SQLAlchemyError:
+            db.rollback()
+        raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
     except Exception:
-        logger.exception("Error inesperado al registrar la entrada de mercancía")
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=ENTRY_ERROR_DETAIL,
-        )
+        logger.error(ENTRY_ERROR_DETAIL)
+        raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
 
 
 @router.post(
@@ -299,7 +300,7 @@ def register_inventory_entry(
         stock_resultante=stock_resultante,
     )
 
-    _persist_inventory_entry(
+    replay = _persist_inventory_entry(
         db=db,
         producto=producto,
         movimiento=movimiento,
@@ -307,4 +308,4 @@ def register_inventory_entry(
         request_hash=request_hash,
     )
 
-    return movimiento
+    return replay if replay is not None else movimiento
