@@ -30,18 +30,18 @@ cd ..
 
 ## Variables de entorno
 
-Copia las plantillas y pide los valores al equipo. Los archivos `.env` no se suben a Git.
+Copia las plantillas y pide los valores al equipo. Los archivos `.env` no se suben a Git. Vite solo lee el `.env` que está en `frontend/`, no el de la raíz.
 
 ```powershell
-Copy-Item .env.example .env
+Copy-Item .env.example frontend\.env
 Copy-Item backend\.env.example backend\.env
 ```
 
 | Archivo | Variable | Para qué sirve |
 |---|---|---|
-| `.env` (frontend) | `VITE_API_URL` | Dirección del backend. Vacía: `http://127.0.0.1:8000` |
-| `.env` y `backend/.env` | `VITE_SUPABASE_URL` | Dirección del proyecto de Supabase |
-| `.env` y `backend/.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
+| `frontend/.env` | `VITE_API_URL` | Dirección del backend. Vacía: `http://127.0.0.1:8000` |
+| `frontend/.env` y `backend/.env` | `VITE_SUPABASE_URL` | Dirección del proyecto de Supabase |
+| `frontend/.env` y `backend/.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
 | `backend/.env` | `DATABASE_URL` | Conexión a PostgreSQL |
 | `backend/.env` | `CORS_ORIGINS` | Orígenes adicionales permitidos, separados por comas. `localhost:5173` ya está permitido |
 
