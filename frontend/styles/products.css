@@ -679,6 +679,7 @@
 
 .kardex-table th {
   height: 48px;
+  padding-right: 10px;
   color: #9693a2;
   border-bottom: 1px solid #eae8ef;
   text-align: left;
@@ -689,17 +690,14 @@
 
 .kardex-table td {
   height: 68px;
+  padding-right: 10px;
   border-bottom: 1px solid #f0eef3;
   color: #686579;
 }
 
-.kardex-table td:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .movement-note {
+  display: block;
+  margin-top: 4px;
   color: #aaa7b4;
   font-size: 11px;
 }
@@ -1065,8 +1063,9 @@
 }
 
 .empty-state .secondary-button,
-.catalog-error .secondary-button {
-  height: 40px;
+.catalog-error .secondary-button,
+.inventory-adjustment-actions .secondary-button {
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1190,8 +1189,19 @@
   font-size: 13px;
 }
 
+.inventory-adjustment-actions .secondary-button:hover:not(:disabled) {
+  border-color: #91aec4;
+  background: #f5f8fb;
+}
+
+.inventory-adjustment-actions .secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .inventory-adjustment-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
   padding-top: 5px;
@@ -1373,4 +1383,84 @@
 .checkbox-container input,
 .form-group label span {
   accent-color: #123e66;
+}
+
+/* History error: the button keeps its own width instead of stretching across the card. */
+.kardex-page .catalog-error {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.kardex-page .catalog-error .secondary-button {
+  justify-self: start;
+}
+
+@media (max-width: 600px) {
+  /* Six columns do not fit a phone: each movement becomes a labelled block. */
+  .kardex-table,
+  .kardex-table tbody {
+    display: block;
+  }
+
+  .kardex-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .kardex-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid #f0eef3;
+  }
+
+  .kardex-table td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    height: auto;
+    border: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .kardex-table td::before {
+    content: attr(data-label);
+    color: #9693a2;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .kardex-table td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .movement-note {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .catalog-header {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .catalog-nav {
+    width: 100%;
+  }
+
+  .catalog-nav button {
+    flex: 1;
+    justify-content: center;
+    height: 40px;
+    font-size: 12px;
+  }
 }
