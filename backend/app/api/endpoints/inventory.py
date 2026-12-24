@@ -15,6 +15,7 @@ from app.models.item import Item
 from app.schemas.inventory import InventoryEntryCreate, InventoryEntryResponse
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
 from app.services.inventory_writes import flush_movement, is_receipt_collision
+from app.services.local_dates import utc_bounds
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -209,13 +210,10 @@ def read_item_movements(
     query = db.query(MovimientoInventario).filter(
         MovimientoInventario.producto_id == item_id
     )
-    if from_date:
-        query = query.filter(
-            MovimientoInventario.fecha
-            >= datetime.combine(from_date, datetime.min.time())
-        )
-    if to_date:
-        end = datetime.combine(to_date + timedelta(days=1), datetime.min.time())
+    start, end = utc_bounds(from_date, to_date)
+    if start:
+        query = query.filter(MovimientoInventario.fecha >= start)
+    if end:
         query = query.filter(MovimientoInventario.fecha < end)
 
     return query.order_by(MovimientoInventario.fecha.asc()).all()

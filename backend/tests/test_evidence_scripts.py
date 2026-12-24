@@ -248,21 +248,22 @@ def test_inv16_html_escapes_range_and_movement_values():
     assert "&lt;salida&gt;" in page and "&lt;range&gt;" in page
 
 
+ROW = {
+    "fecha": "2026-11-22T12:00:00Z",
+    "tipo": "salida",
+    "cantidad": 4,
+    "stock_anterior": 5,
+    "stock_resultante": 1,
+}
+
+
 @pytest.mark.parametrize(
     "rows,expected",
     [
-        (
-            [
-                {
-                    "fecha": "2026-11-22T12:00:00Z",
-                    "tipo": "salida",
-                    "cantidad": 4,
-                    "stock_anterior": 5,
-                    "stock_resultante": 1,
-                }
-            ],
-            0,
-        ),
+        ([ROW], 0),
+        # 22:00 on the last day in Guayaquil is already the next day in UTC.
+        ([{**ROW, "fecha": "2026-11-23T03:00:00Z"}], 0),
+        ([{**ROW, "fecha": "2026-11-23T05:00:00Z"}], 1),
         ([], 1),
     ],
 )
