@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.core.config import settings  # noqa: E402
 from app.models.inventory import MovimientoInventario  # noqa: E402
+from app.services.local_dates import local_date  # noqa: E402
 from scripts.generate_tc_inv15_evidence import login  # noqa: E402
 
 
@@ -155,7 +156,9 @@ def main() -> int:
         len(range_movements) > 0
         and len(empty_movements) == 0
         and all(
-            args.from_date <= movement["fecha"][:10] <= args.to_date
+            args.from_date
+            <= local_date(datetime.fromisoformat(movement["fecha"])).isoformat()
+            <= args.to_date
             for movement in range_movements
         )
     )
