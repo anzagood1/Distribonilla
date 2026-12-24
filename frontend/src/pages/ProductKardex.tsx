@@ -116,19 +116,19 @@ function ProductKardex() {
             <tbody>
               {movements.map((movement) => (
                 <tr key={movement.id}>
-                  <td>
+                  <td data-label="Fecha">
                     <strong>{formatDate(movement.fecha)}</strong>
                     {movement.notas && <span className="movement-note">{movement.notas}</span>}
                   </td>
-                  <td>
+                  <td data-label="Tipo">
                     <span className={`movement-badge ${movement.tipo}`}>
                       {movement.tipo === 'entrada' ? 'Entrada' : 'Salida'}
                     </span>
                   </td>
-                  <td>{movement.motivo}</td>
-                  <td className={movement.tipo}>{movement.tipo === 'entrada' ? '+' : '-'}{movement.cantidad}</td>
-                  <td>{movement.stock_anterior}</td>
-                  <td><strong>{movement.stock_resultante}</strong></td>
+                  <td data-label="Motivo">{movement.motivo}</td>
+                  <td data-label="Cantidad" className={movement.tipo}>{movement.tipo === 'entrada' ? '+' : '-'}{movement.cantidad}</td>
+                  <td data-label="Stock anterior">{movement.stock_anterior}</td>
+                  <td data-label="Stock resultante"><strong>{movement.stock_resultante}</strong></td>
                 </tr>
               ))}
             </tbody>

@@ -233,7 +233,7 @@ it('recovers an unchanged zero-stock exit after remount and actor change', async
   const first = render(catalog());
   fireEvent.click(await openExit('8'));
   const pending = await retry();
-  expect(pending.closest('section')).toBe(document.activeElement);
+  await waitFor(() => expect(pending.closest('section')).toBe(document.activeElement));
   expect(screen.getByText(/No recargues la página hasta resolverlo/)).toBeTruthy();
   expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(false);
   first.unmount();
