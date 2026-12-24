@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.core.config import settings  # noqa: E402
 from app.models.inventory import MovimientoInventario  # noqa: E402
+from scripts.generate_tc_inv15_evidence import login  # noqa: E402
 
 
 def build_html(report: dict) -> str:
@@ -131,14 +132,18 @@ def main() -> int:
 
     api_url = args.api_url.rstrip("/")
     range_url = f"{api_url}/api/v1/inventory/items/{args.product_id}/movements"
+    # Same account and variables as TC-INV-15: TC_INV15_EMAIL / TC_INV15_PASSWORD.
+    headers = {"Authorization": f"Bearer {login(api_url)}"}
     range_response = httpx.get(
         range_url,
         params={"from_date": args.from_date, "to_date": args.to_date},
+        headers=headers,
         timeout=20,
     )
     empty_response = httpx.get(
         range_url,
         params={"from_date": "2030-01-01", "to_date": "2030-01-31"},
+        headers=headers,
         timeout=20,
     )
     range_response.raise_for_status()

@@ -12,14 +12,11 @@ ITEMS_URL = "/api/v1/inventory/items/"
 LOW_STOCK_URL = "/api/v1/inventory/items/low-stock/"
 
 
-@pytest.fixture(autouse=True)
-def authenticated_stock_requests():
-    app.dependency_overrides[get_current_user] = lambda: Usuario(
-        id=7,
-        activo=True,
+@pytest.fixture
+def authenticated_stock_requests(monkeypatch):
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_user, lambda: Usuario(id=7, activo=True)
     )
-    yield
-    app.dependency_overrides.pop(get_current_user, None)
 
 
 def add_product(db_session, codigo, stock_actual, stock_minimo=3, **extra):
@@ -49,7 +46,9 @@ def test_tc_inv_11_rule_boundaries(stock_actual, esperado):
     "stock_actual, esperado",
     [(2, True), (3, True), (4, False)],
 )
-def test_tc_inv_11_api_flag_per_product(client, db_session, stock_actual, esperado):
+def test_tc_inv_11_api_flag_per_product(
+    client, db_session, authenticated_stock_requests, stock_actual, esperado
+):
     add_product(db_session, "P-1", stock_actual=stock_actual)
 
     [product] = client.get(ITEMS_URL).json()
@@ -59,7 +58,9 @@ def test_tc_inv_11_api_flag_per_product(client, db_session, stock_actual, espera
     assert [item["codigo"] for item in low_stock] == (["P-1"] if esperado else [])
 
 
-def test_tc_inv_11_low_stock_endpoint_lists_only_alerts(client, db_session):
+def test_tc_inv_11_low_stock_endpoint_lists_only_alerts(
+    client, db_session, authenticated_stock_requests
+):
     add_product(db_session, "STOCK-2", stock_actual=2)
     add_product(db_session, "STOCK-3", stock_actual=3)
     add_product(db_session, "STOCK-4", stock_actual=4)
@@ -140,7 +141,9 @@ def test_tc_inv_12_product_created_without_threshold_has_no_false_alert(client):
         app.dependency_overrides.pop(get_current_user, None)
 
 
-def test_low_stock_excludes_inactive_products(client, db_session):
+def test_low_stock_excludes_inactive_products(
+    client, db_session, authenticated_stock_requests
+):
     add_product(db_session, "ACTIVO", stock_actual=1)
     add_product(db_session, "INACTIVO", stock_actual=1, activo=False)
 
@@ -151,7 +154,9 @@ def test_low_stock_excludes_inactive_products(client, db_session):
     assert flags == {"ACTIVO": True, "INACTIVO": False}
 
 
-def test_low_stock_flag_follows_stock_changes(client, db_session):
+def test_low_stock_flag_follows_stock_changes(
+    client, db_session, authenticated_stock_requests
+):
     product = add_product(db_session, "P-1", stock_actual=4, stock_minimo=3)
 
     def stock_bajo():
@@ -197,6 +202,6 @@ def test_put_rejects_direct_stock_actual_changes(client, db_session):
     assert product.stock_actual == 5
 
 
-def test_low_stock_pagination_is_validated(client):
+def test_low_stock_pagination_is_validated(client, authenticated_stock_requests):
     assert client.get(LOW_STOCK_URL, params={"limit": 0}).status_code == 422
     assert client.get(LOW_STOCK_URL, params={"skip": -1}).status_code == 422

@@ -292,6 +292,7 @@ def test_inv16_main_records_filtered_and_empty_ranges(
         calls.append((url, kwargs))
         return response("GET", url, 200, body=rows if len(calls) == 1 else [])
 
+    monkeypatch.setattr(inv16, "login", lambda url: "fixture-token")
     monkeypatch.setattr(inv16.httpx, "get", fake_get)
     assert inv16.main() == expected
     assert len(calls) == 2
@@ -310,6 +311,7 @@ def test_inv16_main_raises_on_http_error_without_writing_evidence(
 ):
     monkeypatch.setattr(inv16, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["inv16", "--product-id", "8"])
+    monkeypatch.setattr(inv16, "login", lambda url: "fixture-token")
     url = "http://127.0.0.1:8000/api/v1/inventory/items/8/movements"
     monkeypatch.setattr(
         inv16.httpx,
@@ -317,5 +319,57 @@ def test_inv16_main_raises_on_http_error_without_writing_evidence(
         lambda *a, **k: response("GET", url, 503, body={"detail": "fixture"}),
     )
     with pytest.raises(httpx.HTTPStatusError):
+        inv16.main()
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_inv16_main_authenticates_both_reads_without_leaking_credentials(
+    monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("TC_INV15_EMAIL", "fixture@example.invalid")
+    monkeypatch.setenv("TC_INV15_PASSWORD", "fixture-only-password")
+    monkeypatch.setattr(inv16, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        inv16.settings, "DATABASE_URL", "postgresql://127.0.0.1:1/fixture"
+    )
+    monkeypatch.setattr(sys, "argv", ["inv16", "--product-id", "8"])
+    logins, reads = [], []
+
+    def fake_post(url, **kwargs):
+        logins.append((url, kwargs["json"]))
+        return response("POST", url, 200, body={"access_token": "fixture-token"})
+
+    def fake_get(url, **kwargs):
+        reads.append(kwargs.get("headers"))
+        return response("GET", url, 200, body=[])
+
+    monkeypatch.setattr(inv16.httpx, "post", fake_post)
+    monkeypatch.setattr(inv16.httpx, "get", fake_get)
+    inv16.main()
+    assert logins == [
+        (
+            "http://127.0.0.1:8000/api/auth/login",
+            {"email": "fixture@example.invalid", "password": "fixture-only-password"},
+        )
+    ]
+    assert reads == [{"Authorization": "Bearer fixture-token"}] * 2
+    evidence = "".join(
+        path.read_text(encoding="utf-8") for path in (tmp_path / "evidence").iterdir()
+    )
+    output = capsys.readouterr()
+    for secret in ("fixture-only-password", "fixture-token", "fixture@example"):
+        assert secret not in evidence + output.out + output.err
+
+
+def test_inv16_main_rejects_missing_credentials_without_http(monkeypatch, tmp_path):
+    monkeypatch.delenv("TC_INV15_EMAIL", raising=False)
+    monkeypatch.delenv("TC_INV15_PASSWORD", raising=False)
+    monkeypatch.setattr(inv16, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["inv16", "--product-id", "8"])
+    for method in ("get", "post"):
+        monkeypatch.setattr(
+            inv16.httpx, method, lambda *a, **k: pytest.fail("HTTP called")
+        )
+    with pytest.raises(RuntimeError, match="TC_INV15_EMAIL"):
         inv16.main()
     assert not (tmp_path / "evidence").exists()
