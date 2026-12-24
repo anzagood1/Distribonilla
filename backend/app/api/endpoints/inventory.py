@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_user, get_db
+from app.api.dependencies import CURRENT_USER_DEPENDENCY, get_current_user, get_db
 from app.crud import crud_item
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
@@ -147,7 +147,11 @@ def create_item(
     return crud_item.create_item(db=db, item=item)
 
 
-@router.get("/items/", response_model=list[ItemResponse])
+@router.get(
+    "/items/",
+    response_model=list[ItemResponse],
+    dependencies=[CURRENT_USER_DEPENDENCY],
+)
 def read_items(
     skip: int = 0,
     limit: int = 100,
@@ -160,7 +164,11 @@ def read_items(
     return items
 
 
-@router.get("/items/low-stock/", response_model=list[ItemResponse])
+@router.get(
+    "/items/low-stock/",
+    response_model=list[ItemResponse],
+    dependencies=[CURRENT_USER_DEPENDENCY],
+)
 def read_low_stock_items(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
@@ -176,6 +184,7 @@ def read_low_stock_items(
 @router.get(
     "/items/{item_id}/movements",
     response_model=list[InventoryEntryResponse],
+    dependencies=[CURRENT_USER_DEPENDENCY],
 )
 def read_item_movements(
     item_id: int,

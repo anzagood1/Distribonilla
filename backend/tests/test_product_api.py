@@ -28,11 +28,11 @@ def test_prod_api_01_create_and_list_product(client):
         assert body["talla"] == "32"
         assert body["precio_unitario"] == 24.99
         assert body["aplica_iva"] is True
+        listed = client.get(URL)
+        assert listed.status_code == 200
+        assert [item["codigo"] for item in listed.json()] == ["PAN-JEAN-32"]
     finally:
         app.dependency_overrides.pop(get_current_user, None)
-
-    listed = client.get(URL).json()
-    assert [item["codigo"] for item in listed] == ["PAN-JEAN-32"]
 
 
 def test_prod_api_02_invalid_price_returns_422(client):
@@ -126,8 +126,15 @@ def test_tc_apl02_put_unregistered_user_returns_403(client, monkeypatch):
     )
     assert response.status_code == 403
 
-    listed = client.get(URL).json()
-    item = next(product for product in listed if product["id"] == item_id)
+    with monkeypatch.context() as auth:
+        auth.setitem(
+            app.dependency_overrides,
+            get_current_user,
+            lambda: Usuario(id=7, activo=True),
+        )
+        listed = client.get(URL)
+    assert listed.status_code == 200
+    item = next(product for product in listed.json() if product["id"] == item_id)
     assert item["precio_unitario"] == 24.99
 
 
