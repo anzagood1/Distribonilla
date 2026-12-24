@@ -1,4 +1,5 @@
-import axios from 'axios';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import axios, { AxiosError, isAxiosError } from 'axios';
 import type {
   InventoryEntryCreate,
   InventoryExitCreate,
@@ -18,7 +19,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  if (supabase) {
+  if (supabase && !config.headers.Authorization) {
     const { data } = await supabase.auth.getSession();
     const accessToken = data.session?.access_token;
     if (accessToken) {
@@ -28,8 +29,27 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
-export async function getProducts(): Promise<Product[]> {
-  const response = await api.get<Product[]>('/api/v1/inventory/items/');
+export type InventoryRead = Readonly<{ actor: string; signal: AbortSignal }>;
+
+async function authorizeRead({ actor, signal }: InventoryRead) {
+  const auth = await supabase?.auth.getSession();
+  const session = auth?.data.session;
+  // An expired token that could not be renewed offline is a connection problem, not a denial.
+  if (isAuthRetryableFetchError(auth?.error)) throw new AxiosError('Network Error', AxiosError.ERR_NETWORK);
+  if (!actor || auth?.error || session?.user?.id !== actor || !session.access_token?.trim() ||
+      (session.expires_at !== undefined && session.expires_at <= Date.now() / 1000)) {
+    throw new AxiosError('Inventory session unavailable', 'ERR_INVENTORY_SESSION');
+  }
+
+  // As for movements, the interceptor skips lookup when the validated bearer is supplied.
+  return { signal, headers: { Authorization: 'Bearer ' + session.access_token } };
+}
+
+export async function getProducts(
+  read: InventoryRead, scope: 'all' | 'low-stock' = 'all',
+): Promise<Product[]> {
+  const path = scope === 'low-stock' ? '/api/v1/inventory/items/low-stock/' : '/api/v1/inventory/items/';
+  const response = await api.get<Product[]>(path, await authorizeRead(read));
   return response.data;
 }
 
@@ -44,29 +64,61 @@ export async function createProduct(
   return response.data;
 }
 
-export async function registerInventoryEntry(
-  entry: InventoryEntryCreate
-): Promise<InventoryMovement> {
-  const response = await api.post<InventoryMovement>(
-    '/api/v1/inventory/entries',
-    entry,
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }
-  );
-  return response.data;
+export type InventoryDispatch = Readonly<{
+  actor: string;
+  key: string;
+  isWithinWindow: () => boolean;
+}>;
+
+async function postMovement(
+  route: 'entries' | 'exits', payload: InventoryEntryCreate, intent: InventoryDispatch
+) {
+  if (!supabase) return 'actor';
+  const lookup = supabase.auth.getSession();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The HTTP timeout starts only after a usable session has been found.
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 5_000);
+  });
+  const auth = await Promise.race([lookup, deadline])
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
+  const session = auth?.data.session;
+  if (auth?.error || session?.user?.id !== intent.actor || !session.access_token) return 'actor';
+  if (!intent.isWithinWindow()) return 'expired';
+
+  try {
+    const { status, data } = await api.post<InventoryMovement>('/api/v1/inventory/' + route, payload, {
+      headers: { Authorization: 'Bearer ' + session.access_token, 'Idempotency-Key': intent.key },
+      timeout: 15_000,
+    });
+    const kind = route === 'entries' ? 'entrada' : 'salida';
+    const receiptMatches = status === 201 && Number.isSafeInteger(data?.id) && data.id > 0 &&
+      data.tipo === kind && data.producto_id === payload.producto_id &&
+      data.cantidad === payload.cantidad && data.motivo === payload.motivo &&
+      data.notas === (payload.notas ?? null);
+    return receiptMatches ? 'confirmed' : 'uncertain';
+  } catch (error) {
+    const response = isAxiosError(error) ? error.response : undefined;
+    if (response?.status === 409) {
+      return response.data?.detail === 'Stock insuficiente' ? 'stock' : 'conflict';
+    }
+    if (response?.status === 401 || response?.status === 403) return 'actor';
+    if (response?.status === 404 || response?.status === 422) return 'rejected';
+    return 'uncertain';
+  }
 }
 
-export async function registerInventoryExit(
-  exit: InventoryExitCreate
-): Promise<InventoryMovement> {
-  const response = await api.post<InventoryMovement>(
-    '/api/v1/inventory/exits',
-    exit,
-    { headers: { 'Idempotency-Key': crypto.randomUUID() } }
-  );
-  return response.data;
+export function registerInventoryEntry(entry: InventoryEntryCreate, intent: InventoryDispatch) {
+  return postMovement('entries', entry, intent);
+}
+
+export function registerInventoryExit(exit: InventoryExitCreate, intent: InventoryDispatch) {
+  return postMovement('exits', exit, intent);
 }
 
 export async function getProductMovements(
+  read: InventoryRead,
   productId: number,
   fromDate?: string,
   toDate?: string
@@ -74,6 +126,7 @@ export async function getProductMovements(
   const response = await api.get<InventoryMovement[]>(
     `/api/v1/inventory/items/${productId}/movements`,
     {
+      ...await authorizeRead(read),
       params: {
         from_date: fromDate || undefined,
         to_date: toDate || undefined,

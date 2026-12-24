@@ -1,0 +1,67 @@
+import { isAxiosError } from 'axios';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import type { InventoryRead } from '../services/productService';
+import { AuthContext } from '../auth/AuthStore';
+
+type Authorization = Readonly<{ actor: string }>;
+type ReadResult<T> =
+  | { status: 'ready'; data: T }
+  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'error'; data: null };
+
+export const inventoryAccessDenied = 'Esta sesión no está autorizada para consultar el inventario.';
+export const inventoryConnectionHelp = 'Comprueba la conexión con el servidor e inténtalo de nuevo.';
+export const inventorySessionRequired = 'Inicia sesión para consultar el inventario.';
+
+export function useInventoryAuthorization(): Authorization | null {
+  const auth = useContext(AuthContext);
+  const session = auth?.session;
+  const token = session?.access_token;
+  const actor = !auth?.loading && token && session.user.id === auth?.user?.id
+    ? auth?.user?.id : undefined;
+
+  // Returning to the tab yields a new Session with the same token; only a new user or token revokes reads.
+  // The opaque read authority retains the actor ID, never the session or its credentials.
+  return useMemo(() => actor && token ? { actor } : null, [actor, token]);
+}
+
+export function useAuthorizedInventoryRead<T>(
+  authorization: Authorization | null,
+  read: ((scope: InventoryRead) => Promise<T>) | null,
+  revision: string | number,
+): ReadResult<T> {
+  const request = useMemo(
+    () => authorization && read ? { read, revision, actor: authorization.actor } : null,
+    [authorization, read, revision],
+  );
+  const [settled, setSettled] = useState<{
+    request: NonNullable<typeof request>;
+    result: ReadResult<T>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void request.read({ actor: request.actor, signal }).then(
+      (data) => {
+        if (!signal.aborted) setSettled({ request, result: { status: 'ready', data } });
+      },
+      (error: unknown) => {
+        if (signal.aborted) return;
+        controller.abort();
+        const denied = isAxiosError(error) && (error.code === 'ERR_INVENTORY_SESSION' ||
+          error.response?.status === 401 || error.response?.status === 403);
+        setSettled({
+          request,
+          result: { status: denied ? 'denied' : 'error', data: null },
+        });
+      },
+    );
+    return () => controller.abort();
+  }, [request]);
+
+  if (!authorization) return { status: 'no-session', data: null };
+  if (!request) return { status: 'idle', data: null };
+  // Render against the current request even before React runs effect cleanup.
+  return settled?.request === request ? settled.result : { status: 'loading', data: null };
+}

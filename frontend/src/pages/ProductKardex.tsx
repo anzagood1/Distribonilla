@@ -1,8 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, CalendarDays, Home, RefreshCw, X } from 'lucide-react';
-import { getProductMovements, getProducts } from '../services/productService';
-import type { InventoryMovement, Product } from '../types/product';
+import { getProductMovements, getProducts, type InventoryRead } from '../services/productService';
+import {
+  inventoryAccessDenied, inventoryConnectionHelp, inventorySessionRequired, useAuthorizedInventoryRead,
+  useInventoryAuthorization,
+} from '../auth/useAuthorizedInventoryRead';
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('es-EC', {
@@ -14,44 +17,28 @@ function formatDate(value: string) {
 function ProductKardex() {
   const navigate = useNavigate();
   const { productId } = useParams();
-  const [product, setProduct] = useState<Product | null>(null);
-  const [movements, setMovements] = useState<InventoryMovement[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const authorization = useInventoryAuthorization();
   const [reloadKey, setReloadKey] = useState(0);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [filterError, setFilterError] = useState('');
+  const filterError = fromDate && toDate && fromDate > toDate
+    ? 'La fecha inicial no puede ser posterior a la fecha final.' : '';
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        setFilterError('');
-        if (fromDate && toDate && fromDate > toDate) {
-          setFilterError('La fecha inicial no puede ser posterior a la fecha final.');
-          setMovements([]);
-          setLoading(false);
-          return;
-        }
-        const id = Number(productId);
-        const [products, movementRows] = await Promise.all([
-          getProducts(),
-          getProductMovements(id, fromDate, toDate),
-        ]);
-        setProduct(products.find((item) => item.id === id) ?? null);
-        setMovements(movementRows);
-      } catch (err) {
-        console.error('Error al cargar el kardex:', err);
-        setError('No se pudo cargar el historial del producto.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void load();
-  }, [productId, reloadKey, fromDate, toDate]);
+  const read = useCallback(async (scope: InventoryRead) => {
+    const id = Number(productId);
+    const [products, movements] = await Promise.all([
+      getProducts(scope),
+      getProductMovements(scope, id, fromDate, toDate),
+    ]);
+    return { product: products.find((item) => item.id === id) ?? null, movements };
+  }, [productId, fromDate, toDate]);
+  const inventory = useAuthorizedInventoryRead(authorization, filterError ? null : read, reloadKey);
+  const product = inventory.data?.product;
+  const movements = inventory.data?.movements ?? [];
+  const loading = inventory.status === 'loading';
+  const error = inventory.status === 'denied' ? inventoryAccessDenied
+    : inventory.status === 'error' ? 'No se pudo cargar el historial del producto.'
+      : inventory.status === 'no-session' ? inventorySessionRequired : '';
 
   let movementContent: ReactNode;
   if (loading) {
@@ -71,7 +58,10 @@ function ProductKardex() {
   } else if (error) {
     movementContent = (
       <div className="catalog-error" role="alert">
-        <strong>{error}</strong>
+        <div>
+          <strong>{error}</strong>
+          {inventory.status === 'error' && <p>{inventoryConnectionHelp}</p>}
+        </div>
         <button
           type="button"
           className="secondary-button"
@@ -220,7 +210,6 @@ function ProductKardex() {
               onClick={() => {
                 setFromDate('');
                 setToDate('');
-                setFilterError('');
               }}
             >
               <X size={15} /> Limpiar
