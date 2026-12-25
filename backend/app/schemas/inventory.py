@@ -44,3 +44,7 @@ class InventoryEntryResponse(BaseModel):
     stock_resultante: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class InventoryMovementResponse(InventoryEntryResponse):
+    usuario_nombre: str | None
