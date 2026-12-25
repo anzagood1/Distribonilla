@@ -22,8 +22,9 @@ class AuthTransport(httpx.HTTPTransport):
 auth_transport = AuthTransport(
     http2=False,
     trust_env=False,
+    # Equal limits: httpcore counts busy connections as idle and would close them all.
     limits=httpx.Limits(
-        max_connections=40, max_keepalive_connections=10, keepalive_expiry=60
+        max_connections=40, max_keepalive_connections=40, keepalive_expiry=60
     ),
 )
 
