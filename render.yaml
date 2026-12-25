@@ -7,7 +7,8 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeployTrigger: checksPass
+    # deploy-api.yml deploys. Any other value would deploy twice.
+    autoDeployTrigger: 'off'
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.18

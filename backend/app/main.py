@@ -34,8 +34,8 @@ app = FastAPI(title="API Distribuidora")
 
 
 @app.get("/health", include_in_schema=False)
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health() -> dict[str, str | None]:
+    return {"status": "ok", "commit": settings.RENDER_GIT_COMMIT}
 
 
 app.add_middleware(

@@ -1,0 +1,164 @@
+name: Deploy API
+run-name: Deploy API ${{ github.event.workflow_run.head_sha }}
+
+# Render does not deploy this repository by itself, so this calls its Deploy Hook.
+# See docs/hosting-midterm.md.
+on:
+  workflow_run:
+    workflows: ['Continuous Integration', 'SonarCloud Analysis']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy API to Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A pull request from a fork can also come from a branch called main.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # One at a time, and no waiting run is dropped.
+    concurrency:
+      group: deploy-api
+      queue: max
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      HEALTH_URL: ${{ vars.RENDER_HEALTH_URL || 'https://distribonilla-api.onrender.com/health' }}
+      POLL_SECONDS: '15'
+
+    steps:
+      - name: Decide whether to deploy
+        id: decide
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, os, re, sys, time, urllib.error, urllib.request
+
+          SHA = os.environ["SHA"]
+          API = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
+
+          def github(path):
+              headers = {"Authorization": f"Bearer {os.environ['GH_TOKEN']}"}
+              request = urllib.request.Request(API + path, headers=headers)
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          def live_commit():
+              try:
+                  with urllib.request.urlopen(os.environ["HEALTH_URL"], timeout=90) as response:
+                      commit = str(json.load(response)["commit"])
+              except Exception:  # Any failure means that the version is unknown.
+                  return None
+              return commit if re.fullmatch("[0-9a-f]{40}", commit) else None
+
+          def changes_server(live):
+              try:
+                  diff = github(f"/compare/{live}...{SHA}")
+              except urllib.error.HTTPError:
+                  return True
+              # GitHub lists at most 300 files.
+              if diff["status"] != "ahead" or len(diff["files"]) >= 300:
+                  return True
+              paths = [f.get(k, "") for f in diff["files"] for k in ("filename", "previous_filename")]
+              return any(p.startswith("backend/") or p == "render.yaml" for p in paths)
+
+          def skip(reason):
+              print(f"::notice::Not deployed: {reason}")
+              sys.exit()
+
+          runs = github(f"/actions/runs?head_sha={SHA}&event=push&branch=main&per_page=100")
+          for name in ("Continuous Integration", "SonarCloud Analysis"):
+              found = [r for r in runs["workflow_runs"] if r["name"] == name]
+              run = max(found, key=lambda r: r["id"], default=None)
+              if run is None or run["status"] != "completed":
+                  skip(f"{name} has not finished. This workflow runs again when it does.")
+              if run["conclusion"] != "success":
+                  skip(f"{name} ended with {run['conclusion']}.")
+
+          for run in github("/actions/workflows/deploy-api.yml/runs?per_page=100")["workflow_runs"]:
+              if str(run["id"]) == os.environ["GITHUB_RUN_ID"] or not run["display_title"].endswith(SHA):
+                  continue
+              steps = [s for job in github(f"/actions/runs/{run['id']}/jobs")["jobs"] for s in job["steps"]]
+              if any(s["name"] == "Call the Deploy Hook" and s["conclusion"] == "success" for s in steps):
+                  skip(f"already requested in {run['html_url']}. To try again, re-run that one.")
+
+          # Render Free sleeps: the first answers can fail while it wakes up.
+          for attempt in range(4):
+              live = live_commit()
+              if live:
+                  break
+              time.sleep(float(os.environ["POLL_SECONDS"]))
+          print(f"Live commit: {live or 'unknown'}")
+          if live == SHA:
+              skip("Render already runs this commit.")
+          if live and not changes_server(live):
+              skip("backend/ and render.yaml did not change.")
+
+          # Last, because waking Render up takes a while.
+          if github("/commits/main")["sha"] != SHA:
+              skip(f"{SHA} is no longer the latest commit of main.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write("deploy=true\n")
+
+      - name: Call the Deploy Hook
+        if: steps.decide.outputs.deploy == 'true'
+        shell: python
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          import os, sys, urllib.error, urllib.request
+
+          url = os.environ["DEPLOY_HOOK_URL"].strip()
+          if not url:
+              print(
+                  "::error::The secret RENDER_DEPLOY_HOOK_URL is missing. Copy the URL in Render, "
+                  "Settings > Deploy Hook. In GitHub, open Settings > Secrets and variables > Actions > "
+                  "New repository secret, use that name and paste the URL. Then re-run this job."
+              )
+              sys.exit(1)
+          # Never print the URL, the response or an error message: they can carry the key.
+          problem = None
+          try:
+              hook = f"{url}{'&' if '?' in url else '?'}ref={os.environ['SHA']}"
+              urllib.request.urlopen(urllib.request.Request(hook, method="POST"), timeout=60).close()
+          except urllib.error.HTTPError as error:
+              problem = f"HTTP {error.code}"
+          except Exception as error:
+              problem = type(error).__name__
+          if problem:
+              print(f"::error::Render did not accept the deploy ({problem}). Check the secret RENDER_DEPLOY_HOOK_URL.")
+              sys.exit(1)
+          print("Render accepted the deploy.")
+
+      - name: Wait until Render runs this commit
+        if: steps.decide.outputs.deploy == 'true'
+        shell: python
+        env:
+          WAIT_SECONDS: '900'
+        run: |
+          import json, os, sys, time, urllib.request
+
+          SHA, limit = os.environ["SHA"], float(os.environ["WAIT_SECONDS"])
+          deadline = time.monotonic() + limit
+          while time.monotonic() < deadline:
+              try:
+                  with urllib.request.urlopen(os.environ["HEALTH_URL"], timeout=30) as response:
+                      if json.load(response)["commit"] == SHA:
+                          print(f"Render is running {SHA}.")
+                          sys.exit()
+              except Exception as error:  # Expected while Render builds or wakes up.
+                  print(f"No version yet ({type(error).__name__})", flush=True)
+              time.sleep(float(os.environ["POLL_SECONDS"]))
+          print(
+              f"::error::After {limit / 60:.0f} minutes, {os.environ['HEALTH_URL']} does not report {SHA}. "
+              "The previous version may still be active. Check Events and Logs of the service in Render, "
+              "then re-run this job."
+          )
+          sys.exit(1)
