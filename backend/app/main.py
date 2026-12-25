@@ -1,10 +1,14 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.endpoints import auth, inventory, inventory_exits
+from app.core import readiness
 from app.core.config import settings
+from app.core.supabase import close_auth_connections
 
 
 def cors_origins(configured: str) -> list[str]:
@@ -30,12 +34,27 @@ def cors_origins(configured: str) -> list[str]:
     return origins
 
 
-app = FastAPI(title="API Distribuidora")
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    close_auth_connections()
+
+
+app = FastAPI(title="API Distribuidora", lifespan=lifespan)
 
 
 @app.get("/health", include_in_schema=False)
 def health() -> dict[str, str | None]:
     return {"status": "ok", "commit": settings.RENDER_GIT_COMMIT}
+
+
+@app.get("/ready", include_in_schema=False)
+def ready(response: Response) -> dict[str, str]:
+    """For monitoring. Render uses /health: restarting does not repair the database."""
+    if readiness.database.is_ready():
+        return {"status": "ok"}
+    response.status_code = 503
+    return {"status": "unavailable"}
 
 
 app.add_middleware(
