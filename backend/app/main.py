@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.endpoints import auth, inventory, inventory_exits
 from app.core import readiness
 from app.core.config import settings
+from app.core.errors import UnexpectedErrors
 from app.core.supabase import close_auth_connections
 
 
@@ -57,6 +58,8 @@ def ready(response: Response) -> dict[str, str]:
     return {"status": "unavailable"}
 
 
+# The last one added is the outermost: CORS must also cover the unexpected errors.
+app.add_middleware(UnexpectedErrors)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(settings.CORS_ORIGINS),

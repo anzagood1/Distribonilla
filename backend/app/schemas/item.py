@@ -11,7 +11,12 @@ from pydantic import (
     field_validator,
 )
 
+from app.schemas.inventory import MAX_STOCK
 from app.services.stock_alerts import es_stock_bajo
+
+# Límites de lo que se envía. No van en la respuesta: un dato antiguo debe poder leerse.
+MAX_DESCRIPCION = 2000
+TEXTOS = ("codigo", "nombre", "descripcion", "talla")
 
 Precio = Annotated[
     Decimal,
@@ -39,6 +44,12 @@ def _sin_espacios(value: str | None) -> str | None:
     return value
 
 
+def _sin_nul(value: str | None) -> str | None:
+    if value is not None and "\x00" in value:
+        raise ValueError("El campo contiene un carácter no permitido")
+    return value
+
+
 class ItemBase(BaseModel):
     nombre: str = Field(..., max_length=150)
     descripcion: str | None = None
@@ -56,7 +67,12 @@ class ItemBase(BaseModel):
 
 class ItemCreate(ItemBase):
     codigo: str | None = Field(None, max_length=50)
+    descripcion: str | None = Field(None, max_length=MAX_DESCRIPCION)
+    categoria_id: int | None = Field(None, gt=0, le=MAX_STOCK)
+    stock_actual: int = Field(0, ge=0, le=MAX_STOCK)
+    stock_minimo: int = Field(0, ge=0, le=MAX_STOCK)
 
+    _sin_nul = field_validator(*TEXTOS)(_sin_nul)
     _codigo_sin_espacios = field_validator("codigo")(_sin_espacios)
 
     def model_dump(self, **kwargs: Any) -> dict:
@@ -71,23 +87,26 @@ class ItemUpdate(BaseModel):
 
     codigo: str | None = Field(None, max_length=50)
     nombre: str | None = Field(None, max_length=150)
-    descripcion: str | None = None
-    categoria_id: int | None = Field(None, gt=0)
+    descripcion: str | None = Field(None, max_length=MAX_DESCRIPCION)
+    categoria_id: int | None = Field(None, gt=0, le=MAX_STOCK)
     precio_unitario: Precio | None = None
     talla: str | None = Field(None, max_length=10)
-    stock_minimo: int | None = Field(None, ge=0)
+    stock_minimo: int | None = Field(None, ge=0, le=MAX_STOCK)
     aplica_iva: bool | None = None
     activo: bool | None = None
 
     _normalizar_talla = field_validator("talla")(_normalizar_talla)
     _sin_espacios = field_validator("codigo", "nombre")(_sin_espacios)
+    _sin_nul = field_validator(*TEXTOS)(_sin_nul)
 
-    @field_validator("stock_minimo")
+    @field_validator(
+        "codigo", "nombre", "precio_unitario", "stock_minimo", "aplica_iva", "activo"
+    )
     @classmethod
-    def _stock_minimo_no_nulo(cls, value: int | None) -> int:
+    def _no_nulo(cls, value: Any) -> Any:
         # Solo se ejecuta si el cliente envía el campo: null explícito no vale
         if value is None:
-            raise ValueError("stock_minimo no puede ser nulo; use 0 si no aplica")
+            raise ValueError("El campo no puede ser nulo")
         return value
 
 
