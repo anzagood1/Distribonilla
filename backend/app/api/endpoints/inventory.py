@@ -167,8 +167,8 @@ def create_item(
     dependencies=[CURRENT_USER_DEPENDENCY],
 )
 def read_items(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0, le=MAX_STOCK),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
     """
@@ -184,7 +184,7 @@ def read_items(
     dependencies=[CURRENT_USER_DEPENDENCY],
 )
 def read_low_stock_items(
-    skip: int = Query(0, ge=0),
+    skip: int = Query(0, ge=0, le=MAX_STOCK),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
