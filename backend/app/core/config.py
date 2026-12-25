@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     VITE_SUPABASE_PUBLISHABLE_KEY: str
     DATABASE_URL: str
     CORS_ORIGINS: str = ""
+    # Render la define en cada despliegue
+    RENDER_GIT_COMMIT: str | None = None
 
     # Pydantic buscará automáticamente estas variables en el archivo .env
     model_config = SettingsConfigDict(

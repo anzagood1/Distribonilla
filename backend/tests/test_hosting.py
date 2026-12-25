@@ -5,14 +5,24 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings, settings
 from app.main import app, cors_origins
 
 
-def test_health_does_not_require_a_database_connection():
+@pytest.mark.parametrize("commit", ["a" * 40, None])
+def test_health_reports_the_commit_without_a_database(monkeypatch, commit):
+    monkeypatch.setattr(settings, "RENDER_GIT_COMMIT", commit)
     with TestClient(app) as client:
         response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "commit": commit}
+
+
+def test_commit_comes_from_the_render_variable(monkeypatch):
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    assert Settings(_env_file=None).RENDER_GIT_COMMIT is None
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert Settings(_env_file=None).RENDER_GIT_COMMIT == "a" * 40
 
 
 def test_local_cors_preflight_remains_supported():
@@ -65,8 +75,6 @@ with TestClient(app) as client:
 
 
 def test_backend_settings_accept_the_shared_frontend_env_file(tmp_path):
-    from app.core.config import Settings
-
     shared = tmp_path / ".env"
     shared.write_text(
         "VITE_API_URL=https://api.example.test\n"
