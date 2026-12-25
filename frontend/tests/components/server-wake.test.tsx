@@ -163,3 +163,32 @@ it('says after 5 seconds that the health check has no answer, without repeating 
   await act(async () => held.resolve({}));
   expect(screen.getByText('despierto')).toBeTruthy();
 });
+
+it.each([
+  ['the server does not answer', () => new Promise<string>(() => {})],
+  ['the server is asleep', () => Promise.reject(asleep())],
+])('keeps the data on screen during a slow update when %s, until the new one arrives', async (_, slow) => {
+  read.mockResolvedValue('Antes');
+  const page = render(<Reader />);
+  await wait(0);
+  read.mockImplementation(slow);
+  page.rerender(<Reader revision={1} />);
+  await wait(60_000);
+  expect(screen.getByText('Antes')).toBeTruthy();
+  expect(alertText()).toBe('');
+  read.mockResolvedValue('Después');
+  page.rerender(<Reader revision={2} />);
+  await wait(0);
+  expect(screen.getByText('Después')).toBeTruthy();
+});
+
+it('says that there is no internet although there is data on screen', async () => {
+  read.mockResolvedValue('Antes');
+  const page = render(<Reader />);
+  await wait(0);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  read.mockRejectedValue(asleep());
+  page.rerender(<Reader revision={1} />);
+  await wait(0);
+  expect(alertText()).toContain('No tienes internet');
+});
