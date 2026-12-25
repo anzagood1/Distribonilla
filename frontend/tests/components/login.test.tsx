@@ -19,6 +19,7 @@ vi.mock('../../src/utils/supabase', () => ({
   supabaseConfigurationError: null,
 }))
 vi.mock('../../src/services/auth', () => ({ loginWithBackend: mocks.loginWithBackend }))
+vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => null, retryWhileAsleep: vi.fn() }))
 
 const wireTokens = { access_token: 'fixture-access', refresh_token: 'fixture-refresh' }
 const loginResponse = { ...wireTokens, token_type: 'bearer', expires_in: 3600 }
@@ -57,7 +58,7 @@ function renderApp(path = '/login') {
 
 async function openLogin() {
   renderApp()
-  return await screen.findByRole('button', { name: 'Iniciar sesión' })
+  return await screen.findByRole('button', { name: 'Ingresar' })
 }
 
 function fill(email: string, password: string) {
@@ -77,7 +78,7 @@ async function expectSafeError(message: string) {
   expect(document.body.textContent).not.toContain(wireTokens.access_token)
   expect(document.body.textContent).not.toContain(wireTokens.refresh_token)
   expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
-  expect((screen.getByRole('button', { name: 'Iniciar sesión' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Ingresar' }) as HTMLButtonElement).disabled).toBe(false)
 }
 
 it('shows accessible field errors for blanks and clears only the edited field', async () => {
@@ -223,8 +224,7 @@ it('logs in with exact credentials, establishes session and signs out', async ()
   expect(mocks.loginWithBackend).toHaveBeenCalledExactlyOnceWith('User@example.com', '  fixture password  ')
   expect(mocks.setSession).toHaveBeenCalledExactlyOnceWith(wireTokens)
 
-  fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de usuario' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
   await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1))
 })
@@ -253,8 +253,7 @@ it('SIGNED_OUT takes precedence over a late initial read with the old session', 
 
   await act(async () => onAuthChange?.('SIGNED_IN', session))
   await screen.findByRole('heading', { name: /bienvenido/i })
-  fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de usuario' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
 
   await act(async () => finishInitialSession(session))
@@ -302,11 +301,11 @@ it('keeps the session from TOKEN_REFRESHED when the older initial read completes
   renderApp('/home')
 
   await act(async () => onAuthChange?.('INITIAL_SESSION', session))
-  expect(await screen.findByText('User@example.com')).toBeTruthy()
+  expect(await screen.findByText('User@example.com', { selector: 'strong' })).toBeTruthy()
   await act(async () => onAuthChange?.('TOKEN_REFRESHED', refreshed))
-  expect(screen.getByText('Refreshed@example.com')).toBeTruthy()
+  expect(screen.getByText('Refreshed@example.com', { selector: 'strong' })).toBeTruthy()
 
   await act(async () => finishInitialSession(session))
-  expect(screen.getByText('Refreshed@example.com')).toBeTruthy()
+  expect(screen.getByText('Refreshed@example.com', { selector: 'strong' })).toBeTruthy()
   expect(screen.queryByText('User@example.com')).toBeNull()
 })

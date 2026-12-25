@@ -52,7 +52,7 @@ beforeEach(() => {
 
 it('uses catalog and Kardex routes with date filters', async () => {
   const scope = { actor: intent.actor, signal: new AbortController().signal };
-  const config = { signal: scope.signal, headers: { Authorization: 'Bearer fixture-token-actor-a' } };
+  const config = { signal: scope.signal, headers: { Authorization: 'Bearer fixture-token-actor-a' }, timeout: 20_000 };
   expect(await getProducts(scope)).toEqual([]);
   expect(await getProductMovements(scope, 8, '2026-11-01', '2026-11-22')).toEqual([]);
   expect(mocks.get).toHaveBeenCalledWith('/api/v1/inventory/items/', config);

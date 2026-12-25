@@ -1,18 +1,10 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Boxes, CalendarDays, Home, RefreshCw, X } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { Boxes, RefreshCw, X } from 'lucide-react';
 import { getProductMovements, getProducts, type InventoryRead } from '../services/productService';
-import {
-  inventoryAccessDenied, inventoryConnectionHelp, inventoryServiceUnavailable, inventorySessionRequired,
-  useAuthorizedInventoryRead, useInventoryAuthorization,
-} from '../auth/useAuthorizedInventoryRead';
-
-const readErrors: Partial<Record<string, string>> = {
-  denied: inventoryAccessDenied,
-  unavailable: inventoryServiceUnavailable,
-  error: 'No se pudo cargar el historial del producto.',
-  'no-session': inventorySessionRequired,
-};
+import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
+import { ReadNotice } from '../components/ReadNotice';
+import { usePage } from '../hooks/usePage';
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('es-EC', {
@@ -22,7 +14,6 @@ function formatDate(value: string) {
 }
 
 function ProductKardex() {
-  const navigate = useNavigate();
   const { productId } = useParams();
   const authorization = useInventoryAuthorization();
   const [reloadKey, setReloadKey] = useState(0);
@@ -43,7 +34,7 @@ function ProductKardex() {
   const product = inventory.data?.product;
   const movements = inventory.data?.movements ?? [];
   const loading = inventory.status === 'loading';
-  const error = readErrors[inventory.status] ?? '';
+  const heading = usePage(product ? `Historial de ${product.nombre}` : 'Historial');
 
   let movementContent: ReactNode;
   if (loading) {
@@ -60,21 +51,10 @@ function ProductKardex() {
         ))}
       </div>
     );
-  } else if (error) {
+  } else if (!inventory.data) {
     movementContent = (
-      <div className="catalog-error" role="alert">
-        <div>
-          <strong>{error}</strong>
-          {inventory.status === 'error' && <p>{inventoryConnectionHelp}</p>}
-        </div>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => setReloadKey((value) => value + 1)}
-        >
-          Reintentar
-        </button>
-      </div>
+      <ReadNotice status={inventory.status} failure="No se pudo cargar el historial del producto."
+        onRetry={() => setReloadKey((value) => value + 1)} />
     );
   } else if (movements.length === 0) {
     movementContent = (
@@ -144,27 +124,11 @@ function ProductKardex() {
   }
 
   return (
-    <main className="products-page create-product-page kardex-page">
-      <div className="kardex-content">
+    <div className="kardex-content">
         <header className="kardex-header">
           <div>
-            <button
-              type="button"
-              className="back-button"
-              onClick={() => void navigate('/productos')}
-            >
-              <ArrowLeft size={16} />
-              Volver al catálogo
-            </button>
-            <button
-              type="button"
-              className="back-button kardex-home-button"
-              onClick={() => void navigate('/home')}
-            >
-              <Home size={16} /> Inicio
-            </button>
-            <span className="eyebrow">Historial de inventario</span>
-            <h1>{product?.nombre ?? 'Kardex del producto'}</h1>
+            <Link className="back-link" to="/productos">Volver a productos</Link>
+            <h1 ref={heading} tabIndex={-1}>{product?.nombre ?? 'Kardex del producto'}</h1>
             {product && (
               <p>
                 Stock actual: <strong>{product.stock_actual}</strong> · Stock mínimo:{' '}
@@ -183,13 +147,6 @@ function ProductKardex() {
         </header>
 
         <section className="kardex-filters" aria-label="Filtros por fecha">
-          <div className="filter-title">
-            <CalendarDays size={18} />
-            <div>
-              <strong>Filtrar por período</strong>
-              <span>Consulta movimientos dentro de un rango de fechas.</span>
-            </div>
-          </div>
           <label htmlFor="kardex-from-date">
             <span>Desde</span>
             <input
@@ -224,8 +181,7 @@ function ProductKardex() {
         </section>
 
         {movementContent}
-      </div>
-    </main>
+    </div>
   );
 }
 

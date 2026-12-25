@@ -1,12 +1,14 @@
 import { isAxiosError } from 'axios';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import type { InventoryRead } from '../services/productService';
+import { retryWhileAsleep, type ServerWait } from '../services/serverWake';
 import { AuthContext } from '../auth/AuthStore';
 
 type Authorization = Readonly<{ actor: string }>;
 type ReadResult<T> =
   | { status: 'ready'; data: T }
-  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'unavailable' | 'error'; data: null };
+  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'unavailable' | 'error' | ServerWait; data: null };
+export type ReadStatus = ReadResult<unknown>['status'];
 
 export const inventoryAccessDenied = 'Esta sesión no está autorizada para consultar el inventario.';
 export const inventoryConnectionHelp = 'Comprueba la conexión con el servidor e inténtalo de nuevo.';
@@ -43,7 +45,10 @@ export function useAuthorizedInventoryRead<T>(
     if (!request) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void request.read({ actor: request.actor, signal }).then(
+    void retryWhileAsleep(
+      () => request.read({ actor: request.actor, signal }), signal,
+      (status) => setSettled({ request, result: { status, data: null } }),
+    ).then(
       (data) => {
         if (!signal.aborted) setSettled({ request, result: { status: 'ready', data } });
       },

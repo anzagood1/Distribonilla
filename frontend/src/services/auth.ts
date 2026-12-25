@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { apiBaseUrl } from './api'
 
 export interface LoginResponse {
   access_token: string
@@ -8,7 +9,7 @@ export interface LoginResponse {
 }
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL?.replace(/\/$/, '') || 'http://127.0.0.1:8000',
+  baseURL: apiBaseUrl,
   headers: { 'Content-Type': 'application/json' },
 })
 

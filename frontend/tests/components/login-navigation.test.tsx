@@ -20,7 +20,10 @@ vi.mock('react', async (importOriginal) => {
 })
 
 vi.mock('../../src/auth/useAuth', () => ({ useAuth: () => ({ login: mocks.login }) }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }))
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => mocks.navigate, useLocation: () => ({ key: 'default', state: null }),
+}))
+vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => null }))
 
 beforeEach(() => vi.resetAllMocks())
 afterEach(cleanup)
@@ -29,7 +32,7 @@ function submit() {
   const page = render(<LoginPage />)
   fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'user@example.com' } })
   fireEvent.change(screen.getByLabelText('Contraseña', { selector: 'input' }), { target: { value: 'fixture' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   return page
 }
 
@@ -40,7 +43,7 @@ it('handles a rejected navigation promise and restores the form safely', async (
 
   expect((await screen.findByRole('alert')).textContent).toBe('No fue posible iniciar sesión.')
   expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/home', { replace: true })
-  expect((screen.getByRole('button', { name: 'Iniciar sesión' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Ingresar' }) as HTMLButtonElement).disabled).toBe(false)
   expect(document.body.textContent).not.toContain('INTERNAL_FIXTURE_NAVIGATION')
 })
 
@@ -50,7 +53,7 @@ it('restores submission controls after an unexpected rejected login callback', a
 
   expect((await screen.findByRole('alert')).textContent).toBe('No fue posible iniciar sesión.')
   expect(mocks.navigate).not.toHaveBeenCalled()
-  expect((screen.getByRole('button', { name: 'Iniciar sesión' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Ingresar' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 function deferred<T>() {
