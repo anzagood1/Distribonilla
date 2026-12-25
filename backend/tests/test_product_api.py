@@ -1,6 +1,8 @@
 from datetime import date, datetime, timezone
 from unittest.mock import Mock
 
+import pytest
+
 from app.api.dependencies import get_current_user
 from app.api.endpoints.inventory import read_item_movements
 from app.main import app
@@ -8,6 +10,7 @@ from app.models.inventory import MovimientoInventario, Usuario
 from app.models.item import Item
 from fastapi import HTTPException
 
+pytestmark = pytest.mark.usefixtures("opening_entry")
 URL = "/api/v1/inventory/items/"
 
 PRODUCT = {

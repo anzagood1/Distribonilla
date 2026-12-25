@@ -121,6 +121,7 @@ def test_tc_inv_12_unconfigured_threshold_uses_default(stock_actual, esperado):
     assert es_stock_bajo(stock_actual, stock_minimo=None) is esperado
 
 
+@pytest.mark.usefixtures("opening_entry")
 def test_tc_inv_12_product_created_without_threshold_has_no_false_alert(client):
     app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
     try:
