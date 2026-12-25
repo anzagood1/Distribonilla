@@ -2,7 +2,7 @@ import logging
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from supabase_auth.errors import AuthApiError, AuthError
+from supabase_auth.errors import AuthError
 
 from app.core.supabase import create_supabase_client
 from app.schemas.auth import LoginRequest, LoginResponse
@@ -20,27 +20,26 @@ def login(credentials: LoginRequest) -> LoginResponse:
         result = client.auth.sign_in_with_password(
             {"email": str(credentials.email), "password": credentials.password}
         )
-    except AuthApiError as exc:
-        if exc.code == "invalid_credentials":
+    except (AuthError, httpx.RequestError) as exc:
+        code = getattr(exc, "code", None)
+        if code == "invalid_credentials":
             raise HTTPException(
                 status_code=401, detail="Credenciales inválidas"
             ) from exc
+        # Without a JSON answer, the status is only in the HTTP error behind this one.
+        response = getattr(exc.__context__, "response", None)
+        status = getattr(response, "status_code", None)
         logger.warning(
             "Supabase Auth error: type=%s code=%s status=%s",
             type(exc).__name__,
-            exc.code,
-            exc.status,
+            code,
+            status,
         )
-        raise HTTPException(
-            status_code=503, detail="Servicio de autenticación no disponible"
-        ) from exc
-    except (AuthError, httpx.RequestError) as exc:
-        logger.warning(
-            "Supabase Auth error: type=%s code=%s status=%s",
-            type(exc).__name__,
-            getattr(exc, "code", None),
-            getattr(exc, "status", None),
-        )
+        if status == 429:
+            raise HTTPException(
+                status_code=429,
+                detail="Demasiados intentos. Espera unos minutos.",
+            ) from exc
         raise HTTPException(
             status_code=503, detail="Servicio de autenticación no disponible"
         ) from exc
