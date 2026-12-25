@@ -13,6 +13,7 @@ import { returnPath } from '../utils/returnPath'
 const waitMessages = {
   waking: 'El servidor está despertando. Puede tardar cerca de un minuto.',
   offline: 'No tienes internet. Revisa tu conexión.',
+  ready: 'El servidor ya está listo. Presiona Ingresar.',
 }
 
 export function LoginPage() {
@@ -20,12 +21,15 @@ export function LoginPage() {
   const navigate = useNavigate()
   const { state } = useLocation()
   const heading = usePage('Iniciar sesión')
-  const wait = useServerWake()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Sign-ins without an answer, and whether the last one was so.
+  const [unanswered, setUnanswered] = useState(0)
+  const [lost, setLost] = useState(false)
+  const wait = useServerWake(unanswered, submitting)
   const [fieldErrors, setFieldErrors] = useState<LoginValidationResult['errors']>({})
   const mounted = useRef(false)
 
@@ -52,12 +56,17 @@ export function LoginPage() {
     }
 
     setSubmitting(true)
+    setLost(false)
     try {
       const result = await login(validated.email, validated.password)
       if (!mounted.current) return
 
       if (result.error) {
         setError(result.error)
+        if (result.unanswered) {
+          setLost(true)
+          setUnanswered((count) => count + 1)
+        }
         return
       }
 
@@ -68,6 +77,10 @@ export function LoginPage() {
       if (mounted.current) setSubmitting(false)
     }
   }
+
+  // One message at a time. What the server answered comes first, then the wait, then the lost connection.
+  const answered = error !== null && !lost
+  const notice = wait === null || answered || (wait === 'ready' && !lost) ? null : waitMessages[wait]
 
   return (
     <div className="login-page">
@@ -115,12 +128,12 @@ export function LoginPage() {
             )}
           </Field>
 
-          {error && <div className="form-error" role="alert">{error}</div>}
+          {error && !notice && <div className="form-error" role="alert">{error}</div>}
 
           <button type="submit" className="primary-button login-submit" disabled={submitting}>
             {submitting ? <><LoaderCircle className="spin" size={20} aria-hidden="true" />Ingresando...</> : 'Ingresar'}
           </button>
-          <p className="login-wait" aria-live="polite">{wait && waitMessages[wait]}</p>
+          <p className="login-wait" aria-live="polite">{notice}</p>
         </form>
       </main>
     </div>
