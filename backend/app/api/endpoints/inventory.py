@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -15,6 +16,7 @@ from app.schemas.inventory import (
     MAX_STOCK,
     InventoryEntryCreate,
     InventoryEntryResponse,
+    InventoryMovementResponse,
 )
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
 from app.services.inventory_writes import (
@@ -199,9 +201,27 @@ def read_low_stock_items(
     return crud_item.get_low_stock_items(db, skip=skip, limit=limit)
 
 
+# After low-stock: the first route that matches wins.
+@router.get(
+    "/items/{item_id}",
+    response_model=ItemResponse,
+    dependencies=[CURRENT_USER_DEPENDENCY],
+)
+def read_item(item_id: int, db: Annotated[Session, Depends(get_db)]):
+    """
+    Devuelve un producto, esté activo o no.
+    """
+    item = crud_item.get_item(db, item_id=item_id)
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Ítem no encontrado"
+        )
+    return item
+
+
 @router.get(
     "/items/{item_id}/movements",
-    response_model=list[InventoryEntryResponse],
+    response_model=list[InventoryMovementResponse],
     dependencies=[CURRENT_USER_DEPENDENCY],
 )
 def read_item_movements(
@@ -209,7 +229,13 @@ def read_item_movements(
     db: Session = Depends(get_db),
     from_date: date | None = None,
     to_date: date | None = None,
+    order: Literal["asc", "desc"] = "asc",
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
 ):
+    """
+    Lista los movimientos de un producto, del más antiguo al más reciente. Para ver
+    los últimos, combina `order=desc` con `limit`.
+    """
     item = db.query(Item).filter(Item.id == item_id).first()
     if item is None:
         raise HTTPException(
@@ -232,7 +258,13 @@ def read_item_movements(
     if end:
         query = query.filter(MovimientoInventario.fecha < end)
 
-    return query.order_by(MovimientoInventario.fecha.asc()).all()
+    columns = (MovimientoInventario.fecha, MovimientoInventario.id)
+    if order == "desc":
+        columns = tuple(column.desc() for column in columns)
+    query = query.order_by(*columns)
+    if limit is not None:
+        query = query.limit(limit)
+    return query.all()
 
 
 @router.put("/items/{item_id}", response_model=ItemResponse)

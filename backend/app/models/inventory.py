@@ -10,6 +10,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import relationship
 
 from app.db.base import Base
 
@@ -42,6 +43,13 @@ class MovimientoInventario(Base):
     venta_id = Column(BigInteger, ForeignKey("ventas.id"))
     stock_anterior = Column(Integer, nullable=False)
     stock_resultante = Column(Integer, nullable=False)
+
+    # Read once per user, not per movement: the session keeps the ones it has read.
+    usuario = relationship("Usuario", viewonly=True)
+
+    @property
+    def usuario_nombre(self) -> str | None:
+        return self.usuario.nombre if self.usuario else None
 
 
 class IdempotencyKey(Base):
