@@ -7,7 +7,9 @@ export type ServerWait = 'waking' | 'offline';
 /** The session could not be renewed because Supabase did not answer. */
 export const SESSION_NETWORK_ERROR = 'ERR_SESSION_NETWORK';
 
-const WAKE_LIMIT_MS = 90_000;
+/** How long a read may wait for its answer: a host that holds it while the server starts still delivers it. */
+export const WAKE_LIMIT_MS = 90_000;
+const SLOW_AFTER_MS = 5_000;
 const RETRY_EVERY_MS = 4_000;
 const NO_ANSWER = new Set(['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT']);
 
@@ -33,6 +35,20 @@ async function hasInternet() {
   }
 }
 
+/** Explains the wait when an answer takes long. The request goes on; call the result when it ends. */
+function explainIfSlow(onWait: (wait: ServerWait) => void) {
+  let ended = false;
+  const explain = async () => {
+    const online = await hasInternet();
+    if (!ended) onWait(online ? 'waking' : 'offline');
+  };
+  const timer = setTimeout(() => void explain(), SLOW_AFTER_MS);
+  return () => {
+    ended = true;
+    clearTimeout(timer);
+  };
+}
+
 function pause(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const done = () => {
@@ -53,8 +69,9 @@ export async function retryWhileAsleep<T>(
 ): Promise<T> {
   let deadline = performance.now() + WAKE_LIMIT_MS;
   for (;;) {
+    const answered = explainIfSlow((wait) => { if (!signal.aborted) onWait(wait); });
     try {
-      return await read();
+      return await read().finally(answered);
     } catch (error) {
       const asleep = isServerAsleep(error);
       if (signal.aborted || !(asleep || isSessionUnreachable(error))) throw error;
@@ -69,18 +86,31 @@ export async function retryWhileAsleep<T>(
   }
 }
 
-/** Starts waking the server up and says why it is not ready yet. */
-export function useServerWake() {
-  const [wait, setWait] = useState<ServerWait | null>(null);
+/**
+ * Starts waking the server up and says why it is not ready yet.
+ * After each sign-in without an answer it checks again, and says when the server is ready for another one.
+ */
+export function useServerWake(unanswered = 0, sending = false) {
+  const [wait, setWait] = useState<ServerWait | 'ready' | null>(null);
+  const [slow, setSlow] = useState<ServerWait | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const finish = () => { if (!signal.aborted) setWait(null); };
-    const ping = () => axios.get(apiBaseUrl + '/health', { signal, timeout: 20_000 });
-    void retryWhileAsleep(ping, signal, setWait).then(finish, finish);
+    const finish = (result: 'ready' | null) => { if (!signal.aborted) setWait(result); };
+    const ping = () => axios.get(apiBaseUrl + '/health', { signal, timeout: WAKE_LIMIT_MS });
+    void retryWhileAsleep(ping, signal, setWait).then(() => finish(unanswered > 0 ? 'ready' : null), () => finish(null));
     return () => controller.abort();
-  }, []);
+  }, [unanswered]);
 
-  return wait;
+  useEffect(() => {
+    if (!sending) return;
+    const answered = explainIfSlow(setSlow);
+    return () => {
+      answered();
+      setSlow(null);
+    };
+  }, [sending]);
+
+  return slow ?? wait;
 }

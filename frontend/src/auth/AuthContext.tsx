@@ -50,10 +50,12 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     try {
       result = await loginWithBackend(email, password)
     } catch (error) {
-      const category = isAxiosError(error)
-        ? classifyLoginError(error.response?.status, error.code)
-        : 'unexpected'
-      return { error: getLoginErrorMessage(category, 'es') }
+      if (!isAxiosError(error)) return { error: fallback }
+      const status = error.response?.status
+      return {
+        error: getLoginErrorMessage(classifyLoginError(status, error.code), 'es'),
+        unanswered: status === undefined || status === 502 || status === 504,
+      }
     }
 
     if (

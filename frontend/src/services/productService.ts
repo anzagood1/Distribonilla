@@ -9,7 +9,7 @@ import type {
 } from '../types/product';
 import { supabase } from '../utils/supabase';
 import { apiBaseUrl } from './api';
-import { SESSION_NETWORK_ERROR } from './serverWake';
+import { SESSION_NETWORK_ERROR, WAKE_LIMIT_MS } from './serverWake';
 
 const api = axios.create({
   baseURL: apiBaseUrl,
@@ -43,7 +43,7 @@ async function authorizeRead({ actor, signal }: InventoryRead) {
 
   // As for movements, the interceptor skips lookup when the validated bearer is supplied.
   // A server that is waking up may leave the request without an answer, hence the timeout.
-  return { signal, headers: { Authorization: 'Bearer ' + session.access_token }, timeout: 20_000 };
+  return { signal, headers: { Authorization: 'Bearer ' + session.access_token }, timeout: WAKE_LIMIT_MS };
 }
 
 export async function getProducts(

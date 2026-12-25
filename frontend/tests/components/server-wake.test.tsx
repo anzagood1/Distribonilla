@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAuthorizedInventoryRead } from '../../src/auth/useAuthorizedInventoryRead';
 import { ReadNotice } from '../../src/components/ReadNotice';
+import type { InventoryRead } from '../../src/services/productService';
 import { useServerWake } from '../../src/services/serverWake';
 
 const health = vi.hoisted(() => vi.fn());
@@ -13,7 +14,7 @@ vi.mock('axios', async (original) => {
 });
 
 const authorization = { actor: 'fixture' };
-const read = vi.fn<() => Promise<string>>();
+const read = vi.fn<(scope: InventoryRead) => Promise<string>>();
 const site = vi.fn<typeof fetch>();
 const asleep = () => new AxiosError('Network Error', 'ERR_NETWORK');
 const answered = (status: number) => Object.assign(new AxiosError('Rejected'), { response: { status } });
@@ -117,4 +118,78 @@ it('wakes the server up and reports the wait', async () => {
   health.mockResolvedValue({ data: { status: 'ok' } });
   await wait(5_000);
   expect(screen.getByText('despierto')).toBeTruthy();
+});
+
+it('says it after 5 seconds without an answer, leaves the request alone and shows what it brings', async () => {
+  const held = Promise.withResolvers<string>();
+  read.mockReturnValue(held.promise);
+  render(<Reader />);
+  await wait(4_900);
+  expect(alertText()).toBe('');
+  await wait(200);
+  expect(alertText()).toContain('El servidor está despertando');
+  await wait(25_000);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read.mock.calls[0][0].signal.aborted).toBe(false);
+  await act(async () => held.resolve('Listo'));
+  expect(screen.getByText('Listo')).toBeTruthy();
+});
+
+it('does not cover the data with a notice that arrives later', async () => {
+  const held = Promise.withResolvers<string>();
+  const checking = Promise.withResolvers<Response>();
+  read.mockReturnValue(held.promise);
+  site.mockReturnValue(checking.promise);
+  render(<Reader />);
+  await wait(5_100);
+  expect(site).toHaveBeenCalledTimes(1);
+  await act(async () => held.resolve('Listo'));
+  await act(async () => checking.resolve(new Response()));
+  await wait(10_000);
+  expect(screen.getByText('Listo')).toBeTruthy();
+  expect(alertText()).toBe('');
+});
+
+it('says after 5 seconds that the health check has no answer, without repeating it', async () => {
+  const held = Promise.withResolvers<unknown>();
+  health.mockReturnValue(held.promise);
+  const Login = () => <p>{useServerWake() ?? 'despierto'}</p>;
+  render(<Login />);
+  await wait(4_900);
+  expect(screen.getByText('despierto')).toBeTruthy();
+  await wait(200);
+  expect(screen.getByText('waking')).toBeTruthy();
+  await wait(25_000);
+  expect(health).toHaveBeenCalledTimes(1);
+  await act(async () => held.resolve({}));
+  expect(screen.getByText('despierto')).toBeTruthy();
+});
+
+it.each([
+  ['the server does not answer', () => new Promise<string>(() => {})],
+  ['the server is asleep', () => Promise.reject(asleep())],
+])('keeps the data on screen during a slow update when %s, until the new one arrives', async (_, slow) => {
+  read.mockResolvedValue('Antes');
+  const page = render(<Reader />);
+  await wait(0);
+  read.mockImplementation(slow);
+  page.rerender(<Reader revision={1} />);
+  await wait(60_000);
+  expect(screen.getByText('Antes')).toBeTruthy();
+  expect(alertText()).toBe('');
+  read.mockResolvedValue('Después');
+  page.rerender(<Reader revision={2} />);
+  await wait(0);
+  expect(screen.getByText('Después')).toBeTruthy();
+});
+
+it('says that there is no internet although there is data on screen', async () => {
+  read.mockResolvedValue('Antes');
+  const page = render(<Reader />);
+  await wait(0);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  read.mockRejectedValue(asleep());
+  page.rerender(<Reader revision={1} />);
+  await wait(0);
+  expect(alertText()).toContain('No tienes internet');
 });

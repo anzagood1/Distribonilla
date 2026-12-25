@@ -40,7 +40,8 @@ function useListView() {
     if (next.search) params.set('q', next.search);
     if (next.filter) params.set('filtro', next.filter);
     if (next.page > 1) params.set('pagina', String(next.page));
-    return `/productos${product === '' ? '' : `/${product}`}${params.size ? `?${params}` : ''}`;
+    const query = params.toString();
+    return `/productos${product === '' ? '' : `/${product}`}${query && `?${query}`}`;
   };
   // shortcut: Safari allows 100 address changes every 30 seconds, wait between keys if somebody reaches it.
   const show = (change: Partial<ListView>, replace = false) => {
