@@ -229,6 +229,21 @@ it('logs in with exact credentials, establishes session and signs out', async ()
   await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1))
 })
 
+it('signs in and returns to the requested page in a browser without URL.canParse', async () => {
+  // iOS 16 and Chrome before 120.
+  vi.stubGlobal('URL', class extends URL { static canParse = undefined as never })
+  try {
+    mocks.loginWithBackend.mockResolvedValue(loginResponse)
+    renderApp('/home?desde=aviso')
+    const button = await screen.findByRole('button', { name: 'Ingresar' })
+    fill('user@example.com', 'fixture')
+    fireEvent.click(button)
+    expect(await screen.findByRole('heading', { name: /bienvenido|algo falló/i })).toHaveProperty('textContent', '¡Bienvenido al sistema!')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 function deferInitialSession() {
   let finish: (result: { data: { session: Session | null }; error: null }) => void = () => {}
   mocks.getSession.mockReturnValue(new Promise((resolve) => { finish = resolve }))
