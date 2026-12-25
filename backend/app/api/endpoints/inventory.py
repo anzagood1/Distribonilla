@@ -154,11 +154,15 @@ def create_item(
     item: ItemCreate,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
+    idempotency_key: IdempotencyKeyHeader = None,
 ):
     """
-    Registra un nuevo producto en el catálogo.
+    Registra un nuevo producto en el catálogo. Si trae stock, lo registra como una
+    entrada "Stock inicial". Con Idempotency-Key, repetir la solicitud no lo duplica.
     """
-    return crud_item.create_item(db=db, item=item)
+    return crud_item.create_with_opening(
+        db, item, actor=current_user, key=idempotency_key
+    )
 
 
 @router.get(

@@ -1,8 +1,9 @@
 import os
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -44,3 +45,15 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def opening_entry(db_session):
+    """A product created with stock needs its user and the trigger that adds the stock."""
+    from test_sale_stock import SQLITE_TRIGGER
+
+    from app.models.inventory import Usuario
+
+    db_session.execute(text(SQLITE_TRIGGER))
+    db_session.add(Usuario(id=7, auth_user_id=uuid4(), activo=True))
+    db_session.commit()
