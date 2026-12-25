@@ -37,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it('invites to choose a product instead of choosing one', async () => {
@@ -115,6 +116,27 @@ it('shows 50 products per page and goes back to the first page after a search', 
   await waitFor(() => expect(rows()).toHaveLength(11));
   expect(router.state.location.search).toBe('?q=0001');
   expect(screen.queryByText(/ de 11$/)).toBeNull();
+});
+
+it('filters, searches and changes the page in a browser without URLSearchParams.size or URL.canParse', async () => {
+  // iOS 16 and Chrome before 113.
+  vi.stubGlobal('URLSearchParams', class extends URLSearchParams { override get size() { return undefined as never; } });
+  vi.stubGlobal('URL', class extends URL { static override canParse = undefined as never; });
+  mocks.getProducts.mockResolvedValue([
+    ...Array.from({ length: 60 }, (_, index) => ({ ...product, id: index + 100, nombre: 'Gorra ' + index })), catalog[1],
+  ]);
+  const { router } = open('/productos');
+  fireEvent.click(await screen.findByRole('link', { name: 'Página siguiente' }));
+  await waitFor(() => expect(rows()).toHaveLength(11));
+  expect(router.state.location.search).toBe('?pagina=2');
+  fireEvent.click(screen.getByRole('button', { name: 'Stock bajo, 1' }));
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(router.state.location.search).toBe('?filtro=bajo');
+  fireEvent.change(search(), { target: { value: 'cargo' } });
+  await waitFor(() => expect(router.state.location.search).toBe('?q=cargo&filtro=bajo'));
+  await act(() => router.navigate(-1));
+  expect(router.state.location.search).toBe('?pagina=2');
+  expect(rows()).toHaveLength(11);
 });
 
 it('opens a product in its own address, keeps the list and moves the focus with back and forward', async () => {
