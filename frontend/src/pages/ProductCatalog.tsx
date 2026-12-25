@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -14,8 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  inventoryAccessDenied, inventoryConnectionHelp, inventorySessionRequired, useAuthorizedInventoryRead,
-  useInventoryAuthorization,
+  inventoryAccessDenied, inventoryConnectionHelp, inventoryServiceUnavailable, inventorySessionRequired,
+  useAuthorizedInventoryRead, useInventoryAuthorization,
 } from '../auth/useAuthorizedInventoryRead';
 import { getProducts } from '../services/productService';
 import {
@@ -26,6 +26,12 @@ import InventoryAdjustmentDialog, {
 } from '../components/InventoryAdjustmentDialog';
 import type { Product } from '../types/product';
 
+const readErrors: Partial<Record<string, string>> = {
+  denied: inventoryAccessDenied,
+  unavailable: inventoryServiceUnavailable,
+  error: 'No se pudieron cargar los productos.',
+  'no-session': inventorySessionRequired,
+};
 const noProducts: Product[] = [];
 
 function ProductCatalog() {
@@ -35,6 +41,7 @@ function ProductCatalog() {
   const activity = useInventoryMovement(actor);
   const revision = activity?.revision ?? 0;
   const recoveryRef = useRef<HTMLElement>(null);
+  const openerId = useRef('');
   const [search, setSearch] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [unsentRetry, setUnsentRetry] = useState('');
@@ -42,9 +49,7 @@ function ProductCatalog() {
   const products = inventory.data ?? noProducts;
   const pending = inventory.data ? activity?.pending : undefined;
   const loading = inventory.status === 'loading';
-  const error = inventory.status === 'denied' ? inventoryAccessDenied
-    : inventory.status === 'error' ? 'No se pudieron cargar los productos.'
-      : inventory.status === 'no-session' ? inventorySessionRequired : '';
+  const error = readErrors[inventory.status] ?? '';
   const [adjustment, setAdjustment] = useState<{
     actor: string;
     productId: number;
@@ -62,6 +67,24 @@ function ProductCatalog() {
       recoveryRef.current?.focus();
     }
   }, [pending, activeAdjustment]);
+
+  const openAdjustment = (opener: string, productId: number, type: InventoryAdjustmentType) => {
+    if (!actor) return;
+    openerId.current = opener;
+    setAdjustment({ actor, productId, type });
+  };
+
+  // A confirmed movement reloads the table, so its button is found again by id.
+  // A passive effect could run after the next click and forget its button.
+  useLayoutEffect(() => {
+    if (!openerId.current || activeAdjustment || pending || loading) return;
+    const opener = document.getElementById(openerId.current);
+    openerId.current = '';
+    if (document.activeElement !== document.body) return;
+    // Without stock the exit button is disabled and cannot take the focus.
+    const target = opener?.matches(':disabled') ? opener.closest('tr') : opener;
+    target?.focus();
+  }, [activeAdjustment, pending, loading]);
 
   const filteredProducts = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
@@ -185,7 +208,8 @@ function ProductCatalog() {
                     <button
                       type="button"
                       className="stock-adjust-button stock-add"
-                      onClick={() => { if (actor) setAdjustment({ actor, productId: product.id, type: 'entrada' }); }}
+                      id={`entrada-${product.id}`}
+                      onClick={(event) => openAdjustment(event.currentTarget.id, product.id, 'entrada')}
                       disabled={!actor || Boolean(pending)}
                       aria-label={`Aumentar stock de ${product.nombre}`}
                     >
@@ -194,7 +218,8 @@ function ProductCatalog() {
                     <button
                       type="button"
                       className="stock-adjust-button stock-remove"
-                      onClick={() => { if (actor) setAdjustment({ actor, productId: product.id, type: 'salida' }); }}
+                      id={`salida-${product.id}`}
+                      onClick={(event) => openAdjustment(event.currentTarget.id, product.id, 'salida')}
                       disabled={!actor || Boolean(pending) || product.stock_actual === 0}
                       aria-label={`Disminuir stock de ${product.nombre}`}
                     >

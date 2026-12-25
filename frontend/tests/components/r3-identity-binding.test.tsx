@@ -4,7 +4,7 @@ import axios, { AxiosError, type AxiosAdapter } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
-import { inventoryAccessDenied, inventorySessionRequired } from '../../src/auth/useAuthorizedInventoryRead';
+import { inventoryAccessDenied, inventoryServiceUnavailable, inventorySessionRequired } from '../../src/auth/useAuthorizedInventoryRead';
 
 const getSession = vi.hoisted(() => vi.fn());
 vi.mock('../../src/utils/supabase', () => ({ supabase: { auth: { getSession } } }));
@@ -23,6 +23,7 @@ const base = '/api/v1/inventory/items/';
 const sent: Array<{ path?: string; method?: string; credential: string }> = [];
 let status: number;
 let barrier: Promise<void> | undefined;
+let catalog: Array<{ id: number }> | undefined;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -37,7 +38,8 @@ const transport: AxiosAdapter = async (config) => {
   )?.[0] ?? 'unexpected';
   sent.push({ method: config.method, path: config.url, credential });
   const item = { id: 8, nombre: 'Product ' + credential, stock_actual: 2, stock_minimo: 3, precio_unitario: 5 };
-  const data = config.url?.endsWith('/movements') ? [] : [item];
+  const skip = config.params?.skip ?? 0;
+  const data = config.url?.endsWith('/movements') ? [] : catalog?.slice(skip, skip + 100) ?? [item];
   const response = { config, data, status, headers: {}, statusText: 'synthetic' };
   await barrier;
   if (response.status !== 200) throw new AxiosError('Rejected', undefined, config, undefined, response);
@@ -69,6 +71,7 @@ beforeEach(() => {
   sent.length = 0;
   status = 200;
   barrier = undefined;
+  catalog = undefined;
   getSession.mockReset().mockResolvedValue(result(a));
 });
 afterEach(cleanup);
@@ -139,6 +142,17 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     await screen.findByText('Product renewed');
   });
 
+  it('reports HTTP 503 as a service problem and allows recovery', async () => {
+    status = 503;
+    render(page(view, a));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(inventoryServiceUnavailable);
+    expect(alert.textContent).not.toContain(inventoryAccessDenied);
+    status = 200;
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('Product a');
+  });
+
   it('blames the connection when an expired session cannot be renewed offline', async () => {
     getSession.mockResolvedValue({ ...result(null), error: new AuthRetryableFetchError('Failed to fetch', 0) });
     render(page(view, a));
@@ -171,5 +185,15 @@ it('uses one renewed session for both matching and the low-stock bearer', async 
   getSession.mockResolvedValueOnce(result(renewed)).mockResolvedValue(result(b));
   await getProducts(scope, 'low-stock');
   expect(sent).toEqual([{ method: 'get', path: base + 'low-stock/', credential: 'renewed' }]);
+  expect(getSession).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [0, 1], [99, 1], [100, 2], [101, 2], [201, 3],
+])('loads each of %i products once, in %i requests with the same credential', async (total, requests) => {
+  catalog = Array.from({ length: total }, (_, index) => ({ id: index + 1 }));
+  const products = await getProducts(scope);
+  expect(products.map((item) => item.id)).toEqual(catalog.map((item) => item.id));
+  expect(sent).toEqual(Array.from({ length: requests }, () => ({ method: 'get', path: base, credential: 'a' })));
   expect(getSession).toHaveBeenCalledTimes(1);
 });

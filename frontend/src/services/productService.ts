@@ -49,8 +49,14 @@ export async function getProducts(
   read: InventoryRead, scope: 'all' | 'low-stock' = 'all',
 ): Promise<Product[]> {
   const path = scope === 'low-stock' ? '/api/v1/inventory/items/low-stock/' : '/api/v1/inventory/items/';
-  const response = await api.get<Product[]>(path, await authorizeRead(read));
-  return response.data;
+  const request = await authorizeRead(read);
+  const products = (await api.get<Product[]>(path, request)).data;
+  // The API returns 100 rows per page.
+  for (let page = products; page.length === 100;) {
+    page = (await api.get<Product[]>(path, { ...request, params: { skip: products.length } })).data;
+    products.push(...page);
+  }
+  return products;
 }
 
 export async function createProduct(

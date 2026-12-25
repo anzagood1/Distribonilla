@@ -37,6 +37,8 @@ beforeAll(() => {
     configurable: true,
     value(this: HTMLDialogElement) {
       this.setAttribute('open', '');
+      // Browsers focus the first control of the dialog.
+      this.querySelector('button')?.focus();
     },
   });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', {
@@ -395,4 +397,112 @@ it('does not carry feedback derived from obsolete stock into a renewed draft', a
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByLabelText<HTMLInputElement>('Cantidad').value).toBe('9');
   expect(mocks.registerInventoryExit).not.toHaveBeenCalled();
+});
+
+it.each(['Aumentar', 'Disminuir'] as const)('starts in Cantidad and returns to the %s button on cancel', async (action) => {
+  render(catalog());
+  const opener = await screen.findByRole('button', { name: action + ' stock de Camiseta' });
+  for (const close of ['Cancelar', 'Cerrar']) {
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByLabelText('Cantidad'));
+    screen.getByRole('button', { name: close }).focus();
+    fireEvent.click(screen.getByRole('button', { name: close }));
+    expect(document.activeElement).toBe(opener);
+  }
+});
+
+it('returns to the reloaded button after a confirmed movement', async () => {
+  render(catalog());
+  const submit = await openExit('3');
+  mocks.getProducts.mockResolvedValue([{ ...product, stock_actual: 5 }]);
+  submit.focus();
+  fireEvent.click(submit);
+  await screen.findByText('5 unidades');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Disminuir stock de Camiseta' })));
+});
+
+it('returns to the product row when the exit leaves its button disabled', async () => {
+  render(catalog());
+  const submit = await openExit('8');
+  mocks.getProducts.mockResolvedValue([{ ...product, stock_actual: 0 }]);
+  submit.focus();
+  fireEvent.click(submit);
+  const stock = await screen.findByText('0 unidades');
+  await waitFor(() => expect(document.activeElement).toBe(stock.closest('tr')));
+});
+
+it('does not take the focus from another control while the catalog reloads', async () => {
+  render(catalog());
+  const submit = await openExit('3');
+  const reloaded = Promise.withResolvers<typeof product[]>();
+  mocks.getProducts.mockReturnValue(reloaded.promise);
+  fireEvent.click(submit);
+  await waitFor(() => expect(mocks.getProducts).toHaveBeenCalledTimes(2));
+  const search = screen.getByLabelText('Buscar productos por ID o nombre');
+  search.focus();
+  await act(async () => { reloaded.resolve([product]); });
+  await screen.findByText('8 unidades');
+  await act(async () => {});
+  expect(document.activeElement).toBe(search);
+});
+
+it.each([
+  ['2147483640', 'Puedes agregar como máximo 2147483639 unidades.'],
+  ['99999999999', 'Puedes agregar como máximo 2147483639 unidades.'],
+])('rejects an entry of %s units before sending it', async (quantity, message) => {
+  render(catalog());
+  fireEvent.click(await screen.findByRole('button', { name: 'Aumentar stock de Camiseta' }));
+  fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: quantity } });
+  fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Compra' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aumentar stock' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(message);
+  expect(mocks.registerInventoryEntry).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '2147483639' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aumentar stock' }));
+  await waitFor(() => expect(mocks.registerInventoryEntry).toHaveBeenCalledTimes(1));
+});
+
+it('blocks every Entrada and Salida button while a movement is pending', async () => {
+  mocks.getProducts.mockResolvedValue([product, { ...product, id: 9, nombre: 'Gorra' }]);
+  mocks.registerInventoryExit.mockResolvedValueOnce('uncertain');
+  render(catalog());
+  fireEvent.click(await openExit('3'));
+  await retry();
+
+  const buttons = () => screen.getAllByRole<HTMLButtonElement>('button', { name: /^(Aumentar|Disminuir) stock de / });
+  expect(buttons().map((button) => button.disabled)).toEqual([true, true, true, true]);
+  buttons().forEach((button) => fireEvent.click(button));
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  fireEvent.click(reconciled());
+  await screen.findByText('Gorra');
+  expect(buttons().map((button) => button.disabled)).toEqual([false, false, false, false]);
+});
+
+it('remembers a button clicked as soon as the reloaded table appears', async () => {
+  const reloaded = Promise.withResolvers<typeof product[]>();
+  mocks.getProducts.mockReturnValue(reloaded.promise);
+  // Outside act, the click can arrive before React runs the passive effects of the reload.
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  let clicked: Element | undefined;
+  const observer = new MutationObserver(() => {
+    const opener = document.getElementById('salida-8');
+    if (!opener || clicked) return;
+    clicked = opener;
+    opener.click();
+  });
+  try {
+    render(catalog());
+    observer.observe(document.body, { childList: true, subtree: true });
+    reloaded.resolve([product]);
+    const cancel = await screen.findByRole('button', { name: 'Cancelar' });
+    cancel.focus();
+    cancel.click();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(clicked));
+  } finally {
+    observer.disconnect();
+    vi.unstubAllGlobals();
+  }
 });

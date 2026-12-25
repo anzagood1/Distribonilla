@@ -9,7 +9,7 @@ def get_item(db: Session, item_id: int):
 
 
 def get_items(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(Item).offset(skip).limit(limit).all()
+    return db.query(Item).order_by(Item.id).offset(skip).limit(limit).all()
 
 
 def get_low_stock_items(db: Session, skip: int = 0, limit: int = 100):
@@ -17,7 +17,7 @@ def get_low_stock_items(db: Session, skip: int = 0, limit: int = 100):
     return (
         db.query(Item)
         .filter(Item.activo.is_(True), Item.stock_actual <= Item.stock_minimo)
-        .order_by(Item.stock_actual - Item.stock_minimo, Item.nombre)
+        .order_by(Item.stock_actual - Item.stock_minimo, Item.nombre, Item.id)
         .offset(skip)
         .limit(limit)
         .all()
