@@ -28,7 +28,7 @@ class Usuario(Base):
 class MovimientoInventario(Base):
     __tablename__ = "movimientos_inventario"
 
-    id = Column(BigInteger, primary_key=True)
+    id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
     producto_id = Column(BigInteger, ForeignKey("productos.id"), nullable=False)
     tipo = Column(
         Enum("entrada", "salida", name="tipo_movimiento", create_constraint=False),
@@ -39,7 +39,7 @@ class MovimientoInventario(Base):
     notas = Column(Text)
     fecha = Column(DateTime(timezone=True), nullable=False)
     usuario_id = Column(BigInteger, ForeignKey("usuarios.id"), nullable=False)
-    venta_id = Column(BigInteger)
+    venta_id = Column(BigInteger, ForeignKey("ventas.id"))
     stock_anterior = Column(Integer, nullable=False)
     stock_resultante = Column(Integer, nullable=False)
 
