@@ -31,9 +31,9 @@ export function useAuthorizedInventoryRead<T>(
   authorization: Authorization | null,
   read: ((scope: InventoryRead) => Promise<T>) | null,
   revision: string | number,
-): ReadResult<T> {
+): ReadResult<T> & { refreshing: boolean } {
   const request = useMemo(
-    () => authorization && read ? { read, revision, actor: authorization.actor } : null,
+    () => authorization && read ? { authorization, read, revision, actor: authorization.actor } : null,
     [authorization, read, revision],
   );
   const [settled, setSettled] = useState<{
@@ -68,8 +68,13 @@ export function useAuthorizedInventoryRead<T>(
     return () => controller.abort();
   }, [request]);
 
-  if (!authorization) return { status: 'no-session', data: null };
-  if (!request) return { status: 'idle', data: null };
+  if (!authorization) return { status: 'no-session', data: null, refreshing: false };
+  if (!request) return { status: 'idle', data: null, refreshing: false };
   // Render against the current request even before React runs effect cleanup.
-  return settled?.request === request ? settled.result : { status: 'loading', data: null };
+  if (settled?.request === request) return { ...settled.result, refreshing: false };
+  // Reading the same thing again with the same session keeps the last data in view.
+  if (settled?.result.status === 'ready' && settled.request.authorization === authorization && settled.request.read === read) {
+    return { ...settled.result, refreshing: true };
+  }
+  return { status: 'loading', data: null, refreshing: true };
 }

@@ -8,6 +8,7 @@ import {
   createProduct,
   getProductMovements,
   getProducts,
+  getRecentMovements,
   registerInventoryEntry,
   registerInventoryExit,
 } from '../../src/services/productService';
@@ -60,6 +61,12 @@ it('uses catalog and Kardex routes with date filters', async () => {
     ...config,
     params: { from_date: '2026-11-01', to_date: '2026-11-22' },
   });
+});
+
+it('asks only for the three newest movements', async () => {
+  expect(await getRecentMovements({ actor: intent.actor, signal: new AbortController().signal }, 8)).toEqual([]);
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/api/v1/inventory/items/8/movements',
+    expect.objectContaining({ params: { order: 'desc', limit: 3 } }));
 });
 
 it('posts product creation and preserves the entry route, payload and key on replay', async () => {
@@ -135,7 +142,7 @@ it('releases a stalled replay but preserves its original key, payload and actor'
   vi.useFakeTimers();
   try {
     mocks.post.mockRejectedValueOnce(new Error('response lost'));
-    expect(await startInventoryMovement(intent.actor, { type: 'entrada', payload: entry })).toBe('uncertain');
+    expect(await startInventoryMovement(intent.actor, { name: 'Camiseta', code: 'PRD-00008' }, { type: 'entrada', payload: entry })).toBe('uncertain');
     const original = mocks.post.mock.calls[0];
     const key = original[2].headers['Idempotency-Key'] as string;
     const slow = Promise.withResolvers<ReturnType<typeof actor>>();

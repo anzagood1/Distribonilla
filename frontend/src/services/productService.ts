@@ -124,6 +124,13 @@ export function registerInventoryExit(exit: InventoryExitCreate, intent: Invento
   return postMovement('exits', exit, intent);
 }
 
+export async function getRecentMovements(read: InventoryRead, productId: number): Promise<InventoryMovement[]> {
+  const response = await api.get<InventoryMovement[]>(`/api/v1/inventory/items/${productId}/movements`, {
+    ...await authorizeRead(read), params: { order: 'desc', limit: 3 },
+  });
+  return response.data;
+}
+
 export async function getProductMovements(
   read: InventoryRead,
   productId: number,

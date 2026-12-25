@@ -177,10 +177,10 @@ it.each(['returned', 'thrown'])('safely handles a %s setSession error', async (k
 it('recovers from rejected getSession, unblocks loading and protects home', async () => {
   mocks.getSession.mockRejectedValue(new Error(internal))
   const page = renderApp('/home')
-  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Comprobando sesión...')).toBeNull()
   expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
   expect(mocks.loginWithBackend).not.toHaveBeenCalled()
   page.unmount()
@@ -191,7 +191,7 @@ it('does not discard an auth-event session if initial getSession rejects later',
   let rejectSession: (reason: Error) => void = () => {}
   mocks.getSession.mockReturnValue(new Promise((_, reject) => { rejectSession = reject }))
   renderApp('/home')
-  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   await act(async () => onAuthChange?.('SIGNED_IN', session))
   expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
@@ -207,7 +207,7 @@ it('ignores a rejected session read after unmount and unsubscribes', async () =>
 
   await act(async () => rejectSession(new Error(internal)))
   expect(mocks.unsubscribe).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Comprobando sesión...')).toBeNull()
 })
 
 it('restores an existing session and keeps the protected route available', async () => {
@@ -264,11 +264,11 @@ it('SIGNED_OUT takes precedence over a late initial read with the old session', 
 it('uses INITIAL_SESSION to finish loading a persisted session', async () => {
   const finishInitialSession = deferInitialSession()
   renderApp('/home')
-  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   await act(async () => onAuthChange?.('INITIAL_SESSION', session))
   expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Comprobando sesión...')).toBeNull()
   await act(async () => finishInitialSession(null))
   expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
 })
@@ -276,11 +276,11 @@ it('uses INITIAL_SESSION to finish loading a persisted session', async () => {
 it('uses a null INITIAL_SESSION to finish loading a signed-out user', async () => {
   deferInitialSession()
   renderApp('/home')
-  expect(screen.getByRole('status')).toBeTruthy()
+  expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   await act(async () => onAuthChange?.('INITIAL_SESSION', null))
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Comprobando sesión...')).toBeNull()
 })
 
 it('does not let an older INITIAL_SESSION supersede a sign-out event', async () => {
