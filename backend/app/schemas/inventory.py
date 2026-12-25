@@ -1,11 +1,16 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+
+# Quantities and stock are PostgreSQL `integer` columns.
+MAX_STOCK = 2_147_483_647
+Cantidad = Annotated[StrictInt, Field(gt=0, le=MAX_STOCK)]
 
 
 class InventoryEntryCreate(BaseModel):
     producto_id: StrictInt = Field(..., gt=0)
-    cantidad: StrictInt = Field(..., gt=0)
+    cantidad: Cantidad
     motivo: str = Field(..., min_length=1, max_length=500)
     notas: str | None = Field(default=None, max_length=2000)
 

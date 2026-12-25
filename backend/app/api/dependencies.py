@@ -1,15 +1,17 @@
+import logging
 import uuid
 
 import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
-from supabase_auth.errors import AuthError
+from supabase_auth.errors import AuthError, AuthRetryableError, AuthUnknownError
 
 from app.core.supabase import create_supabase_client
 from app.db.session import SessionLocal
 from app.models.inventory import Usuario
 
+logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -19,6 +21,14 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def _is_auth_outage(error: AuthError | httpx.HTTPError) -> bool:
+    """Whether Supabase Auth failed to answer, instead of rejecting the token."""
+    if isinstance(error, (httpx.HTTPError, AuthRetryableError, AuthUnknownError)):
+        return True
+    code = getattr(error, "status", None)
+    return code is not None and (code == 429 or code >= 500)
 
 
 BEARER_CREDENTIALS_DEPENDENCY = Depends(bearer_scheme)
@@ -40,7 +50,17 @@ def get_current_user(
         client = create_supabase_client()
         response = client.auth.get_user(credentials.credentials)
         auth_user = response.user if response is not None else None
-    except (AuthError, httpx.HTTPError):
+    except (AuthError, httpx.HTTPError) as exc:
+        if _is_auth_outage(exc):
+            logger.warning(
+                "Supabase Auth error: type=%s status=%s",
+                type(exc).__name__,
+                getattr(exc, "status", None),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Servicio de autenticación no disponible",
+            ) from None
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado",

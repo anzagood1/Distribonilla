@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,12 @@ from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
 from app.schemas.inventory import InventoryEntryResponse
 from app.schemas.inventory_exits import InventoryExitCreate
-from app.services.inventory_writes import flush_movement, is_receipt_collision
+from app.services.inventory_writes import (
+    IdempotencyKeyHeader,
+    error_class,
+    flush_movement,
+    is_receipt_collision,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -25,9 +30,7 @@ def register_inventory_exit(
     exit_request: InventoryExitCreate,
     db: Annotated[Session, DB_DEPENDENCY],
     current_user: Annotated[Usuario, CURRENT_USER_DEPENDENCY],
-    idempotency_key: Annotated[
-        str | None, Header(alias="Idempotency-Key", min_length=1, max_length=255)
-    ] = None,
+    idempotency_key: IdempotencyKeyHeader = None,
 ):
     return _register_inventory_exit(
         exit_request, db, current_user, idempotency_key, True
@@ -183,20 +186,26 @@ def _register_inventory_exit(
                         ) from exc
         except SQLAlchemyError:
             db.rollback()
-        logger.error("No fue posible registrar la salida por un error de integridad")
+        logger.error(
+            "No fue posible registrar la salida por un error de integridad: %s",
+            error_class(exc),
+        )
         raise HTTPException(
             status_code=500, detail="No fue posible registrar la salida"
         ) from exc
     except SQLAlchemyError as exc:
         db.rollback()
-        logger.error("No fue posible registrar la salida por un error de base de datos")
+        logger.error(
+            "No fue posible registrar la salida por un error de base de datos: %s",
+            error_class(exc),
+        )
         raise HTTPException(
             status_code=500, detail="No fue posible registrar la salida"
         ) from exc
 
     except Exception as exc:
         db.rollback()
-        logger.error("No fue posible registrar la salida")
+        logger.error("No fue posible registrar la salida: %s", error_class(exc))
         raise HTTPException(
             status_code=500, detail="No fue posible registrar la salida"
         ) from exc

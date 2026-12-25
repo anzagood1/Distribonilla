@@ -90,6 +90,7 @@ def test_register_entry_updates_stock_and_creates_movement():
     assert movement.tipo == "entrada"
     assert movement.usuario_id == 7
     assert movement.fecha.tzinfo is not None
+    db.query.return_value.with_for_update.assert_called_once()
     db.commit.assert_called_once()
 
 
