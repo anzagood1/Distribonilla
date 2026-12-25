@@ -175,6 +175,10 @@ button {
   font-size: 13px;
 }
 
+.user-popover .auth-error {
+  margin: 12px 0;
+}
+
 .primary-button {
   height: 52px;
   display: inline-flex;

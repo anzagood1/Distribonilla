@@ -3,11 +3,14 @@ import { LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
+const LOGOUT_ERROR = 'No fue posible cerrar sesión. Intenta nuevamente.'
+
 export function UserMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -29,11 +32,21 @@ export function UserMenu() {
   const initial = (name || email).trim().charAt(0).toUpperCase() || 'U'
 
   const handleLogout = async () => {
+    setError(null)
     setSigningOut(true)
-    await logout()
-    setSigningOut(false)
-    setOpen(false)
-    navigate('/login', { replace: true })
+    try {
+      const result = await logout()
+      if (result.error) {
+        setError(LOGOUT_ERROR)
+        return
+      }
+      await navigate('/login', { replace: true })
+      setOpen(false)
+    } catch {
+      setError(LOGOUT_ERROR)
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
@@ -46,6 +59,7 @@ export function UserMenu() {
             <div className="popover-avatar" aria-hidden="true">{initial}</div>
             <div className="user-text">{name && <strong>{name}</strong>}<span>{email}</span></div>
           </div>
+          {error && <div className="auth-error" role="alert">{error}</div>}
           <button type="button" className="logout-button" role="menuitem"
             onClick={handleLogout} disabled={signingOut}>
             <LogOut size={18} />{signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
