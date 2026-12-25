@@ -39,7 +39,8 @@ const transport: AxiosAdapter = async (config) => {
   sent.push({ method: config.method, path: config.url, credential });
   const item = { id: 8, nombre: 'Product ' + credential, codigo: 'PRD-00008', activo: true, stock_bajo: true, stock_actual: 2, stock_minimo: 3, precio_unitario: 5 };
   const skip = config.params?.skip ?? 0;
-  const data = config.url?.endsWith('/movements') ? [] : catalog?.slice(skip, skip + 100) ?? [item];
+  const one = config.url?.endsWith('/movements') ? [] : item;
+  const data = config.url === base ? catalog?.slice(skip, skip + 100) ?? [item] : one;
   const response = { config, data, status, headers: {}, statusText: 'synthetic' };
   await barrier;
   if (response.status !== 200) throw new AxiosError('Rejected', undefined, config, undefined, response);
@@ -83,11 +84,11 @@ afterEach(() => {
 });
 
 describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
-  const paths = view === 'catalog' ? [base] : [base, base + '8/movements'];
+  const paths = view === 'catalog' ? [base] : [base + '8', base + '8/movements'];
 
   it('drops A snapshot and dispatches nothing with B, then recovers on A renewal', async () => {
     const ui = render(page(view, a));
-    await screen.findByText('Product a');
+    await screen.findByText(/Product a$/);
     if (view === 'catalog') expect(screen.getByText('Stock bajo').classList.contains('stock-low')).toBe(true);
     sent.length = 0;
     getSession.mockClear().mockResolvedValue(result(b));
@@ -95,12 +96,12 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     expect(getSession).toHaveBeenCalledTimes(paths.length);
     expect(sent).toEqual([]);
     expect(screen.getByText(inventoryAccessDenied)).toBeTruthy();
-    expect(screen.queryByText(/^Product /)).toBeNull();
+    expect(screen.queryByText(/Product /)).toBeNull();
     expect(screen.queryByText('Stock bajo')).toBeNull();
 
     getSession.mockClear().mockResolvedValue(result(renewed));
     ui.rerender(page(view, renewed));
-    await screen.findByText('Product renewed');
+    await screen.findByText(/Product renewed$/);
     expect(sent).toEqual(paths.map((path) => ({ path, method: 'get', credential: 'renewed' })));
     expect(getSession).toHaveBeenCalledTimes(paths.length);
   });
@@ -112,10 +113,10 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     await waitFor(() => expect(getSession).toHaveBeenCalledTimes(paths.length));
     getSession.mockResolvedValue(result(b));
     ui.rerender(page(view, b));
-    await screen.findByText('Product b');
+    await screen.findByText(/Product b$/);
     await act(async () => lookup.resolve(result(a)));
     expect(sent.map((event) => event.credential)).toEqual(paths.map(() => 'b'));
-    expect(screen.queryByText('Product a')).toBeNull();
+    expect(screen.queryByText(/Product a$/)).toBeNull();
   });
 
   it.each(['renew', 'logout'])('drops a delayed 200 after %s', async (transition) => {
@@ -126,26 +127,26 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     barrier = undefined;
     getSession.mockResolvedValue(result(renewed));
     ui.rerender(page(view, transition === 'logout' ? null : renewed));
-    const expected = transition === 'logout' ? inventorySessionRequired : 'Product renewed';
+    const expected = transition === 'logout' ? inventorySessionRequired : /Product renewed$/;
     await screen.findByText(expected);
     await act(async () => first.resolve());
-    expect(screen.queryByText('Product a')).toBeNull();
+    expect(screen.queryByText(/Product a$/)).toBeNull();
     expect(screen.getByText(expected)).toBeTruthy();
     expect(sent).toHaveLength(paths.length * (transition === 'logout' ? 1 : 2));
   });
 
   it.each([401, 403])('clears the snapshot on HTTP %s and allows recovery', async (code) => {
     const ui = render(page(view, a));
-    await screen.findByText('Product a');
+    await screen.findByText(/Product a$/);
     status = code;
     ui.rerender(page(view, session('a', 3)));
     await screen.findByText(inventoryAccessDenied);
     expect(sent).toHaveLength(2 * paths.length);
-    expect(screen.queryByText('Product a')).toBeNull();
+    expect(screen.queryByText(/Product a$/)).toBeNull();
     status = 200;
     getSession.mockResolvedValue(result(renewed));
     ui.rerender(page(view, renewed));
-    await screen.findByText('Product renewed');
+    await screen.findByText(/Product renewed$/);
   });
 
   it('reports HTTP 503 as a service problem and allows recovery', async () => {
@@ -156,7 +157,7 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     expect(alert.textContent).not.toContain(inventoryAccessDenied);
     status = 200;
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await screen.findByText('Product a');
+    await screen.findByText(/Product a$/);
   });
 
   it('blames the connection when an expired session cannot be renewed offline', async () => {
@@ -168,7 +169,7 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     expect(sent).toEqual([]);
     getSession.mockResolvedValue(result(renewed));
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await screen.findByText('Product renewed');
+    await screen.findByText(/Product renewed$/);
   });
 });
 

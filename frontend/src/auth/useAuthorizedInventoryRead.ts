@@ -7,7 +7,7 @@ import { AuthContext } from '../auth/AuthStore';
 type Authorization = Readonly<{ actor: string }>;
 type ReadResult<T> =
   | { status: 'ready'; data: T }
-  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'unavailable' | 'error' | ServerWait; data: null };
+  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'missing' | 'unavailable' | 'error' | ServerWait; data: null };
 export type ReadStatus = ReadResult<unknown>['status'];
 
 export const inventoryAccessDenied = 'Esta sesión no está autorizada para consultar el inventario.';
@@ -58,7 +58,8 @@ export function useAuthorizedInventoryRead<T>(
         const code = isAxiosError(error) ? error.response?.status : undefined;
         const denied = code === 401 || code === 403 ||
           (isAxiosError(error) && error.code === 'ERR_INVENTORY_SESSION');
-        const failure = code === 503 ? 'unavailable' : 'error';
+        const failures: Partial<Record<number, 'missing' | 'unavailable'>> = { 404: 'missing', 503: 'unavailable' };
+        const failure = failures[code ?? 0] ?? 'error';
         setSettled({
           request,
           result: { status: denied ? 'denied' : failure, data: null },
