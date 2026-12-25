@@ -19,6 +19,9 @@ interface InventoryAdjustmentDialogProps {
   readonly saving: boolean;
 }
 
+// PostgreSQL stores quantities and stock as 32-bit integers.
+const MAX_STOCK = 2_147_483_647;
+
 function isExitReason(reason: string): reason is InventoryExitCreate['motivo'] {
   return reason === 'merma' || reason === 'daño' || reason === 'ajuste';
 }
@@ -34,6 +37,9 @@ function getValidationError(
   }
   if (type === 'salida' && amount > stock) {
     return `Solo hay ${stock} unidades disponibles.`;
+  }
+  if (type === 'entrada' && amount > MAX_STOCK - stock) {
+    return `Puedes agregar como máximo ${MAX_STOCK - stock} unidades.`;
   }
   if (type === 'entrada' && !reason.trim()) {
     return 'Indica el motivo de la entrada.';
@@ -53,10 +59,13 @@ function InventoryAdjustmentDialog({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
 
   const ready = product !== undefined;
   useEffect(() => {
     dialogRef.current?.showModal();
+    // showModal() moves the focus to the first control, the close button.
+    quantityRef.current?.focus();
   }, [ready]);
 
   // Keep the draft, never the old stock or its validation feedback, during revalidation.
@@ -136,16 +145,16 @@ function InventoryAdjustmentDialog({
         <label htmlFor="inventory-adjustment-quantity">
           <span className="inventory-adjustment-label">Cantidad</span>
           <input
+            ref={quantityRef}
             id="inventory-adjustment-quantity"
             type="number"
             min="1"
-            max={type === 'salida' ? product.stock_actual : undefined}
+            max={type === 'salida' ? product.stock_actual : MAX_STOCK - product.stock_actual}
             step="1"
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
             required
             disabled={saving}
-            autoFocus
           />
         </label>
 

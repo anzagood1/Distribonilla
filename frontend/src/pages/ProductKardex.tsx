@@ -3,9 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, CalendarDays, Home, RefreshCw, X } from 'lucide-react';
 import { getProductMovements, getProducts, type InventoryRead } from '../services/productService';
 import {
-  inventoryAccessDenied, inventoryConnectionHelp, inventorySessionRequired, useAuthorizedInventoryRead,
-  useInventoryAuthorization,
+  inventoryAccessDenied, inventoryConnectionHelp, inventoryServiceUnavailable, inventorySessionRequired,
+  useAuthorizedInventoryRead, useInventoryAuthorization,
 } from '../auth/useAuthorizedInventoryRead';
+
+const readErrors: Partial<Record<string, string>> = {
+  denied: inventoryAccessDenied,
+  unavailable: inventoryServiceUnavailable,
+  error: 'No se pudo cargar el historial del producto.',
+  'no-session': inventorySessionRequired,
+};
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('es-EC', {
@@ -36,9 +43,7 @@ function ProductKardex() {
   const product = inventory.data?.product;
   const movements = inventory.data?.movements ?? [];
   const loading = inventory.status === 'loading';
-  const error = inventory.status === 'denied' ? inventoryAccessDenied
-    : inventory.status === 'error' ? 'No se pudo cargar el historial del producto.'
-      : inventory.status === 'no-session' ? inventorySessionRequired : '';
+  const error = readErrors[inventory.status] ?? '';
 
   let movementContent: ReactNode;
   if (loading) {

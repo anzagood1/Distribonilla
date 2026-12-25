@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { isAxiosError } from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Home } from 'lucide-react';
+import { inventoryServiceUnavailable } from '../auth/useAuthorizedInventoryRead';
 import ProductForm from '../components/ProductForm';
 import { createProduct } from '../services/productService';
 import type { ProductCreate } from '../types/product';
@@ -22,7 +24,9 @@ function CreateProduct() {
     } catch (err: unknown) {
       console.error('Error al crear el producto:', err);
 
-      setError('No se pudo crear el producto. Verifica los datos e inténtalo nuevamente.');
+      setError(isAxiosError(err) && err.response?.status === 503
+        ? inventoryServiceUnavailable
+        : 'No se pudo crear el producto. Verifica los datos e inténtalo nuevamente.');
     } finally {
       setLoading(false);
     }

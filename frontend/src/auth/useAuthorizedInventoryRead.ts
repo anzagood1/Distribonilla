@@ -6,10 +6,11 @@ import { AuthContext } from '../auth/AuthStore';
 type Authorization = Readonly<{ actor: string }>;
 type ReadResult<T> =
   | { status: 'ready'; data: T }
-  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'error'; data: null };
+  | { status: 'idle' | 'no-session' | 'loading' | 'denied' | 'unavailable' | 'error'; data: null };
 
 export const inventoryAccessDenied = 'Esta sesión no está autorizada para consultar el inventario.';
 export const inventoryConnectionHelp = 'Comprueba la conexión con el servidor e inténtalo de nuevo.';
+export const inventoryServiceUnavailable = 'El servicio no está disponible en este momento. Inténtalo de nuevo en unos minutos.';
 export const inventorySessionRequired = 'Inicia sesión para consultar el inventario.';
 
 export function useInventoryAuthorization(): Authorization | null {
@@ -49,11 +50,13 @@ export function useAuthorizedInventoryRead<T>(
       (error: unknown) => {
         if (signal.aborted) return;
         controller.abort();
-        const denied = isAxiosError(error) && (error.code === 'ERR_INVENTORY_SESSION' ||
-          error.response?.status === 401 || error.response?.status === 403);
+        const code = isAxiosError(error) ? error.response?.status : undefined;
+        const denied = code === 401 || code === 403 ||
+          (isAxiosError(error) && error.code === 'ERR_INVENTORY_SESSION');
+        const failure = code === 503 ? 'unavailable' : 'error';
         setSettled({
           request,
-          result: { status: denied ? 'denied' : 'error', data: null },
+          result: { status: denied ? 'denied' : failure, data: null },
         });
       },
     );

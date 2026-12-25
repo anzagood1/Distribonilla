@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError } from 'axios';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CreateProduct from '../../src/pages/CreateProduct';
 
@@ -35,6 +36,20 @@ it('keeps the form available and shows a safe message when creation fails', asyn
     expect(document.body.textContent).not.toContain('PRIVATE_FIXTURE');
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: 'Crear producto' }) as HTMLButtonElement).disabled).toBe(false);
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+it('explains that the service is unavailable when creation returns 503', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    mocks.createProduct.mockRejectedValue(
+      Object.assign(new AxiosError('Synthetic rejection'), { response: { status: 503 } }));
+    render(<CreateProduct />);
+    fillForm();
+    await waitFor(() => expect(screen.getByText(/El servicio no está disponible/)).toBeTruthy());
+    expect(document.body.textContent).not.toContain('Verifica los datos');
   } finally {
     consoleError.mockRestore();
   }
