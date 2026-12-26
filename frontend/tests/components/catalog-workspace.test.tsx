@@ -111,7 +111,7 @@ it('shows 50 products per page and goes back to the first page after a search', 
   fireEvent.click(screen.getByRole('link', { name: 'Página anterior' }));
   await screen.findByText('51 a 100 de 120');
   expect(rows()).toHaveLength(50);
-  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Lista de productos' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Lista de productos' })));
   fireEvent.change(search(), { target: { value: '0001' } });
   await waitFor(() => expect(rows()).toHaveLength(11));
   expect(router.state.location.search).toBe('?q=0001');
