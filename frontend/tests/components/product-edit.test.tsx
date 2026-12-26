@@ -6,7 +6,7 @@ import { SESSION_CHANGED } from '../../src/services/serverWake';
 import { openWorkspace, product } from './workspace';
 
 const mocks = vi.hoisted(() => ({
-  getProducts: vi.fn(), getRecentMovements: vi.fn(), getMe: vi.fn(), updateProduct: vi.fn(), registerInventoryEntry: vi.fn(),
+  getProducts: vi.fn(), getCategories: vi.fn(), getRecentMovements: vi.fn(), getMe: vi.fn(), updateProduct: vi.fn(), registerInventoryEntry: vi.fn(),
 }));
 vi.mock('../../src/services/productService', () => mocks);
 

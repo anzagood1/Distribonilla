@@ -5,13 +5,14 @@ import {
 } from '../services/productEdit';
 import type { ProductErrors, ProductValues } from '../services/productDraft';
 import { updateProduct } from '../services/productService';
-import type { Product } from '../types/product';
+import type { Category, Product } from '../types/product';
 import { LeaveDialog } from './LeaveDialog';
 import { ProductFields } from './ProductFields';
 
 interface ProductEditorProps {
   readonly actor: string;
   readonly edit: ProductEdit;
+  readonly categories: Category[];
   /** Without a product, there was nothing to save. */
   readonly onSaved: (product?: Product) => void;
   readonly onDiscard: () => void;
@@ -19,12 +20,13 @@ interface ProductEditorProps {
 
 type Failure = { message?: string; changes?: string[]; fields?: ProductErrors };
 
-export function ProductEditor({ actor, edit, onSaved, onDiscard }: ProductEditorProps) {
+export function ProductEditor({ actor, edit, categories, onSaved, onDiscard }: ProductEditorProps) {
   const [submitted, setSubmitted] = useState(false);
   const [failure, setFailure] = useState<Failure>();
   const [cancelling, setCancelling] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const saving = Boolean(edit.saving);
+  const withCategory = categories.length > 0;
   const errors = { ...failure?.fields, ...(submitted ? validateEdit(edit) : {}) };
 
   useLeaveWarning(saving || isEdited(edit));
@@ -45,7 +47,7 @@ export function ProductEditor({ actor, edit, onSaved, onDiscard }: ProductEditor
     if (saving) return;
     setSubmitted(true);
     if (Object.keys(validateEdit(edit)).length > 0) return setFailure({});
-    const changes = toChange(edit);
+    const changes = toChange(edit, withCategory);
     if (Object.keys(changes).length === 0) {
       productEdits.set(actor, undefined);
       return onSaved();
@@ -53,14 +55,14 @@ export function ProductEditor({ actor, edit, onSaved, onDiscard }: ProductEditor
 
     productEdits.set(actor, { ...edit, saving: true });
     try {
-      const product = await updateProduct(edit.original.id, { ...changes, esperado: whatWasSeen(edit.original) }, actor);
+      const product = await updateProduct(edit.original.id, { ...changes, esperado: whatWasSeen(edit.original, withCategory) }, actor);
       productEdits.set(actor, undefined);
       onSaved(product);
     } catch (error) {
       const { current, unanswered, ...reason } = explainChange(error);
       productEdits.set(actor, current ? rebase(edit, current) : { ...edit, unanswered: unanswered ?? edit.unanswered });
       setFailure(current ? {
-        message: 'No se guardó: este producto cambió mientras lo editabas. Ahora tiene:', changes: differences(edit.original, current),
+        message: 'No se guardó: este producto cambió mientras lo editabas. Ahora tiene:', changes: differences(edit.original, current, categories),
       } : reason);
     }
   };
@@ -72,7 +74,7 @@ export function ProductEditor({ actor, edit, onSaved, onDiscard }: ProductEditor
           <h3 id="edit-title">Editar producto</h3>
           <p className="muted">El código no se puede cambiar. El stock cambia con las entradas y salidas.</p>
         </div>
-        <ProductFields values={edit.values} errors={errors} saving={saving} onChange={change} />
+        <ProductFields values={edit.values} categories={categories} errors={errors} saving={saving} onChange={change} />
         {failure?.message && (
           <div className="form-error" role="alert" tabIndex={-1}>
             <p>{failure.message}</p>

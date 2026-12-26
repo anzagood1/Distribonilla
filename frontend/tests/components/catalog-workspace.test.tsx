@@ -4,6 +4,7 @@ import { openWorkspace, product } from './workspace';
 
 const mocks = vi.hoisted(() => ({
   getProducts: vi.fn(),
+  getCategories: vi.fn(),
   getMe: vi.fn(),
   getRecentMovements: vi.fn(),
   registerInventoryEntry: vi.fn(),

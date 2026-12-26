@@ -1,6 +1,7 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import axios, { AxiosError, isAxiosError } from 'axios';
 import type {
+  Category,
   InventoryEntryCreate,
   InventoryExitCreate,
   InventoryMovement,
@@ -69,6 +70,17 @@ export async function getMe(read: InventoryRead): Promise<{ nombre: string | nul
 
 export async function getSummary(read: InventoryRead): Promise<InventorySummary> {
   return (await api.get<InventorySummary>('/api/v1/inventory/summary', await authorizeRead(read))).data;
+}
+
+/** An older server does not have this address: it is the same as having no categories. */
+export async function getCategories(read: InventoryRead): Promise<Category[]> {
+  const request = await authorizeRead(read);
+  try {
+    return (await api.get<Category[]>('/api/v1/inventory/categories', request)).data;
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return [];
+    throw error;
+  }
 }
 
 export async function getProduct(read: InventoryRead, productId: number): Promise<Product> {

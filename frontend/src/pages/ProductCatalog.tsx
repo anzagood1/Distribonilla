@@ -5,6 +5,7 @@ import { LeaveDialog } from '../components/LeaveDialog';
 import { ProductList, type ListView } from '../components/ProductList';
 import { ProductPanel } from '../components/ProductPanel';
 import { ReadNotice } from '../components/ReadNotice';
+import { useCategories } from '../hooks/useCategories';
 import { usePage } from '../hooks/usePage';
 import { isInventoryMovementSending, useInventoryMovement } from '../services/inventoryMovementIntent';
 import { isWritten, movementDrafts } from '../services/movementDraft';
@@ -75,6 +76,7 @@ function ProductCatalog() {
     reload();
   };
   const me = useAuthorizedInventoryRead(authorization, productId === undefined ? null : getMe, 0);
+  const categories = useCategories(productId !== undefined);
   const product = products?.find(({ id }) => String(id) === productId);
   const heading = usePage(product ? productTitle(product) : 'Productos', productId === undefined);
 
@@ -130,7 +132,7 @@ function ProductCatalog() {
     if (product && actor) {
       return (
         <ProductPanel key={product.id} actor={actor} product={product} refreshing={inventory.refreshing} headingRef={panelHeading}
-          editable={me.data?.rol === 'Administrador'} onChange={showChanged} onDiscardEdit={discardEdit} />
+          editable={me.data?.rol === 'Administrador'} categories={categories} onChange={showChanged} onDiscardEdit={discardEdit} />
       );
     }
     return productId === undefined ? (

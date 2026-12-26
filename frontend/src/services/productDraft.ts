@@ -13,7 +13,7 @@ export type ProductDraft = Readonly<ProductValues & {
 }>;
 
 export const newProductDraft = (): ProductDraft => ({
-  nombre: '', descripcion: '', precio_unitario: '', talla: '', stock_actual: '', stock_minimo: '',
+  nombre: '', descripcion: '', categoria_id: '', precio_unitario: '', talla: '', stock_actual: '', stock_minimo: '',
   aplica_iva: true, key: crypto.randomUUID(),
 });
 
@@ -24,6 +24,7 @@ const wholeNumberError = 'Usa un número entero igual o mayor que cero.';
 const rejectedFields: Required<ProductErrors> = {
   nombre: 'Usa un nombre de hasta 150 caracteres.',
   descripcion: 'Usa una descripción más corta.',
+  categoria_id: 'Esta categoría ya no existe. Elige otra o déjalo sin categoría.',
   precio_unitario: 'Escribe un precio mayor que cero, con hasta dos decimales.',
   talla: 'Usa una talla de hasta 10 caracteres.',
   stock_actual: wholeNumberError,
@@ -61,10 +62,12 @@ export function validateProduct(draft: ProductValues): ProductErrors {
   };
 }
 
-export function toProduct(draft: ProductValues): ProductCreate {
+/** The category goes only if there was a list to choose it from: an older server may reject it. */
+export function toProduct(draft: ProductValues, withCategory: boolean): ProductCreate {
   return {
     nombre: draft.nombre.trim(),
     descripcion: draft.descripcion.trim() || null,
+    ...(withCategory && { categoria_id: Number(draft.categoria_id) || null }),
     precio_unitario: toNumber(draft.precio_unitario.trim()),
     talla: draft.talla.trim() || null,
     // An empty stock is zero.

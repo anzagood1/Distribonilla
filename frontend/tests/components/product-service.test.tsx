@@ -1,3 +1,4 @@
+import { AxiosError } from 'axios';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   isInventoryMovementSending,
@@ -6,6 +7,7 @@ import {
 } from '../../src/services/inventoryMovementIntent';
 import {
   createProduct,
+  getCategories,
   getMe,
   getProductMovements,
   getProducts,
@@ -65,6 +67,18 @@ it('uses catalog and Kardex routes with date filters', async () => {
     ...config,
     params: { from_date: '2026-11-01', to_date: '2026-11-22' },
   });
+});
+
+it('reads the categories, and an older server without them is the same as none', async () => {
+  const scope = { actor: intent.actor, signal: new AbortController().signal };
+  mocks.get.mockResolvedValueOnce({ data: [{ id: 3, nombre: 'Escolar' }] });
+  expect(await getCategories(scope)).toEqual([{ id: 3, nombre: 'Escolar' }]);
+  expect(mocks.get).toHaveBeenCalledExactlyOnceWith('/api/v1/inventory/categories',
+    { signal: scope.signal, headers: { Authorization: 'Bearer fixture-token-actor-a' }, timeout: 90_000 });
+  const failure = (status: number) => Object.assign(new AxiosError('PRIVATE_FIXTURE'), { response: { status } });
+  mocks.get.mockRejectedValueOnce(failure(404)).mockRejectedValueOnce(failure(500));
+  expect(await getCategories(scope)).toEqual([]);
+  await expect(getCategories(scope)).rejects.toThrow('PRIVATE_FIXTURE');
 });
 
 it('asks only for the three newest movements', async () => {
