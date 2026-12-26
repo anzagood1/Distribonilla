@@ -118,6 +118,23 @@ it('says it after 5 seconds when the sign-in has no answer, and enters with that
   expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
 })
 
+it('forgets the notice of a sign-in that ended while the connection was being checked', async () => {
+  mocks.health.mockResolvedValue({})
+  const checking = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', () => checking.promise)
+  const held = Promise.withResolvers<typeof tokens>()
+  mocks.loginWithBackend.mockReturnValue(held.promise)
+  await open()
+  await press()
+  await wait(5_100)
+  await act(async () => held.reject(answered(401)))
+  await act(async () => checking.resolve(new Response()))
+  await wait(0)
+  expect(messages()).toEqual([wrong])
+  fireEvent.change(screen.getByLabelText('Contraseña', { selector: 'input' }), { target: { value: 'other' } })
+  expect(messages()).toEqual([])
+})
+
 it('shows only what the server answered, also when it had just woken up', async () => {
   await open()
   mocks.loginWithBackend.mockRejectedValue(answered(401))
