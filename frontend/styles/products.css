@@ -594,155 +594,206 @@ aside.catalog-card {
   }
 }
 
-/* History and new product */
-.kardex-summary {
-  padding: var(--space-4) var(--space-5);
-}
-
-.catalog-loading {
+/* History */
+.history {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
-  padding: var(--space-5);
 }
 
-.skeleton-lines {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.skeleton-block {
-  width: 55%;
-  height: 1rem;
-  border-radius: 3px;
-  background: var(--line);
-}
-
-.skeleton-subtitle {
-  width: 30%;
-}
-
-.kardex-header {
+.history-filters {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
 }
 
-.product-form,
-.kardex-content {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.form-group label,
-.kardex-filters label span {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-weight: 600;
-}
-
-.form-group input,
-.form-group textarea,
-.kardex-filters input {
-  width: 100%;
+.history-filters .plain-button {
   min-height: var(--control);
-  padding: var(--space-2) 0.875rem;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
-.form-group [aria-invalid="true"] {
-  border: 2px solid var(--danger);
+.history-filters .refresh-button {
+  min-height: var(--control);
+  margin-left: auto;
 }
 
-.filter-error {
-  color: var(--danger);
+.history-summary {
+  padding: var(--space-4) var(--space-5);
   font-weight: 600;
 }
 
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.history-table th {
+  padding: var(--space-2) var(--space-5);
+  color: var(--muted);
+  font-size: var(--text-small);
+  text-align: left;
+}
+
+.history-table td {
+  padding: 0.6875rem var(--space-5);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.history-movement span {
+  display: block;
+}
+
+.history-quantity {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.history-quantity,
+.history-stock,
+.history-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-more {
+  margin: var(--space-4) var(--space-5);
+}
+
+@media (max-width: 59.99em) {
+  .history-filters .field {
+    min-width: 8rem;
+    flex: 1;
+  }
+
+  .history-table thead {
+    display: none;
+  }
+
+  .history-table tr {
+    display: grid;
+    grid-template-columns: minmax(3.375rem, auto) minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+    padding: 0.6875rem var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+
+  .history-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .history-table .history-user {
+    grid-area: 2 / 2;
+    color: var(--muted);
+  }
+
+  .history-table .history-date {
+    grid-area: 1 / 3;
+    color: var(--muted);
+  }
+
+  .history-table .history-stock {
+    grid-area: 2 / 3;
+    text-align: right;
+  }
+
+  .history-stock::before {
+    content: "Stock ";
+    color: var(--muted);
+  }
+}
+
+/* On the narrowest phones the date goes below, so that no word is cut. */
+@media (max-width: 25em) {
+  .history-table td:nth-child(2) {
+    grid-column: 2 / 4;
+  }
+
+  .history-table .history-user {
+    grid-area: 2 / 2 / auto / 4;
+  }
+
+  .history-table .history-date {
+    grid-area: 3 / 2;
+  }
+
+  .history-table .history-stock {
+    grid-area: 3 / 3;
+  }
+}
+
+@media (min-width: 60em) {
+  .history-table .history-stock,
+  .history-table .history-date {
+    white-space: nowrap;
+  }
+}
+
+/* New product */
 .form-card {
   max-width: 47.5rem;
   display: grid;
-  gap: var(--space-4);
+  gap: 1.125rem;
   margin-inline: auto;
   padding: clamp(var(--space-5), 4vw, 2rem);
 }
 
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
-  gap: var(--space-4);
+.form-card > .back-link {
+  justify-self: start;
+  margin-block: -0.75rem;
 }
 
-.checkbox-container {
+.product-form {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.name-and-size,
+.price-and-stock {
+  display: grid;
+  align-items: start;
+  gap: 1.125rem var(--space-4);
+}
+
+.price-and-stock {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.price-and-stock > :first-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 37.5em) {
+  .name-and-size {
+    grid-template-columns: minmax(0, 1fr) 11rem;
+  }
+
+  .price-and-stock {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .price-and-stock > :first-child {
+    grid-column: auto;
+  }
+}
+
+.checkbox {
   min-height: 2.75rem;
   display: flex;
   align-items: center;
+  justify-self: start;
   gap: var(--space-3);
 }
 
-.checkbox-container input {
+.checkbox input {
   width: 1.5rem;
   height: 1.5rem;
   accent-color: var(--teal);
 }
 
-.kardex-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-4);
-}
-
-.kardex-card {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.kardex-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.kardex-table th,
-.kardex-table td {
-  padding: var(--space-3) var(--space-5);
-  border-top: 1px solid var(--line);
-  text-align: left;
-}
-
-.movement-note {
-  display: block;
-  color: var(--muted);
-}
-
-@media (max-width: 59.99em) {
-  .kardex-table thead {
-    display: none;
-  }
-
-  .kardex-table tr {
-    display: grid;
-    padding: var(--space-3) var(--space-5);
-    border-top: 1px solid var(--line);
-  }
-
-  .kardex-table td {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 var(--space-4);
-    padding: var(--space-1) 0;
-    border: 0;
-  }
-
-  .kardex-table td::before {
-    content: attr(data-label);
-    color: var(--muted);
-  }
+.product-form .plain-button {
+  min-height: var(--action);
 }
 
 /* Header that the sales screen still brings with it. Inside the shell, the one of the shell is enough. */

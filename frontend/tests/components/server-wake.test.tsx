@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AxiosError } from 'axios';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAuthorizedInventoryRead } from '../../src/auth/useAuthorizedInventoryRead';
 import { ReadNotice } from '../../src/components/ReadNotice';
@@ -94,7 +95,7 @@ it.each([
 
 it.each([401, 403, 404, 500, 503])('does not repeat a read that the server answered with %i', async (status) => {
   read.mockRejectedValue(answered(status));
-  render(<Reader />);
+  render(<Reader />, { wrapper: MemoryRouter });
   await wait(30_000);
   expect(read).toHaveBeenCalledTimes(1);
   expect(alertText()).not.toContain('despertando');

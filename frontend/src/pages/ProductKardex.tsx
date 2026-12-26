@@ -1,186 +1,139 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Boxes, RefreshCw, X } from 'lucide-react';
-import { getProductMovements, getProducts, type InventoryRead } from '../services/productService';
 import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
+import { Field } from '../components/Field';
 import { ReadNotice } from '../components/ReadNotice';
 import { usePage } from '../hooks/usePage';
+import { useInventoryMovement } from '../services/inventoryMovementIntent';
+import { getProduct, getProductMovements, type InventoryRead } from '../services/productService';
+import type { InventoryMovement } from '../types/product';
+import { formatMoment } from '../utils/format';
+import { productCount, productTitle } from '../utils/products';
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('es-EC', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value));
+const PAGE_SIZE = 50;
+
+/** The newest first. A long history appears in parts. */
+function MovementTable({ movements }: Readonly<{ movements: InventoryMovement[] }>) {
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const entries = movements.filter(({ tipo }) => tipo === 'entrada').length;
+  const rest = Math.min(PAGE_SIZE, movements.length - shown);
+
+  return (
+    <>
+      <p className="history-summary">
+        {movements.length} {movements.length === 1 ? 'movimiento' : 'movimientos'}: {entries} {entries === 1 ? 'entrada' : 'entradas'}
+        {' y '}{movements.length - entries} {movements.length - entries === 1 ? 'salida' : 'salidas'}
+      </p>
+      <table className="history-table">
+        <thead>
+          <tr><th>Cantidad</th><th>Movimiento</th><th>Registrado por</th><th>Stock</th><th>Fecha</th></tr>
+        </thead>
+        <tbody>
+          {movements.toReversed().slice(0, shown).map((movement) => (
+            <tr key={movement.id}>
+              <td className="history-quantity">{movement.tipo === 'entrada' ? '+' : '−'}{movement.cantidad}</td>
+              <td className="history-movement">
+                <span>{movement.tipo === 'entrada' ? 'Entrada' : 'Salida'}: {movement.motivo}</span>
+                {movement.notas && <span className="muted">{movement.notas}</span>}
+              </td>
+              <td className="history-user">{movement.usuario_nombre ?? '—'}</td>
+              <td className="history-stock">{movement.stock_anterior} → {movement.stock_resultante}</td>
+              <td className="history-date"><time dateTime={movement.fecha}>{formatMoment(movement.fecha)}</time></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rest > 0 && (
+        <button type="button" className="secondary-button history-more" onClick={() => setShown(shown + PAGE_SIZE)}>
+          Mostrar {rest} más
+        </button>
+      )}
+    </>
+  );
 }
 
 function ProductKardex() {
-  const { productId } = useParams();
+  const { productId = '' } = useParams();
   const authorization = useInventoryAuthorization();
-  const [reloadKey, setReloadKey] = useState(0);
+  const revision = useInventoryMovement(authorization?.actor)?.revision ?? 0;
+  const [attempt, setAttempt] = useState(0);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const filterError = fromDate && toDate && fromDate > toDate
-    ? 'La fecha inicial no puede ser posterior a la fecha final.' : '';
+    ? 'La fecha inicial no puede ser posterior a la fecha final.' : undefined;
+  const possible = /^\d{1,9}$/.test(productId);
 
   const read = useCallback(async (scope: InventoryRead) => {
     const id = Number(productId);
-    const [products, movements] = await Promise.all([
-      getProducts(scope),
+    const [product, movements] = await Promise.all([
+      getProduct(scope, id),
       getProductMovements(scope, id, fromDate, toDate),
     ]);
-    return { product: products.find((item) => item.id === id) ?? null, movements };
+    return { product, movements };
   }, [productId, fromDate, toDate]);
-  const inventory = useAuthorizedInventoryRead(authorization, filterError ? null : read, reloadKey);
-  const product = inventory.data?.product;
-  const movements = inventory.data?.movements ?? [];
-  const loading = inventory.status === 'loading';
-  const heading = usePage(product ? `Historial de ${product.nombre}` : 'Historial');
+  const { status, data, refreshing } = useAuthorizedInventoryRead(
+    authorization, possible && !filterError ? read : null, `${attempt}:${revision}`);
+  const product = data?.product;
+  const missing = !possible || status === 'missing';
+  const heading = usePage(product ? `Historial de ${productTitle(product)}` : 'Historial');
 
-  let movementContent: ReactNode;
-  if (loading) {
-    movementContent = (
-      <div className="catalog-loading kardex-loading">
-        {[0, 1, 2].map((item) => (
-          <div className="product-skeleton" key={item}>
-            <div className="skeleton-block skeleton-icon" />
-            <div className="skeleton-lines">
-              <div className="skeleton-block skeleton-title" />
-              <div className="skeleton-block skeleton-subtitle" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  } else if (!inventory.data) {
-    movementContent = (
-      <ReadNotice status={inventory.status} failure="No se pudo cargar el historial del producto."
-        onRetry={() => setReloadKey((value) => value + 1)} />
-    );
-  } else if (movements.length === 0) {
-    movementContent = (
-      <div className="empty-state kardex-empty">
-        <div className="empty-icon"><Boxes size={28} /></div>
-        <h3>Sin movimientos registrados</h3>
-        <p>
-          {fromDate || toDate
-            ? 'No existen movimientos en el período seleccionado.'
-            : 'Las entradas y salidas de este producto aparecerán aquí.'}
-        </p>
-      </div>
-    );
-  } else {
-    movementContent = (
-      <section className="kardex-card">
-        <div className="kardex-summary">
-          <div>
-            <span>Movimientos</span>
-            <strong>{movements.length}</strong>
-          </div>
-          <div>
-            <span>Entradas</span>
-            <strong>{movements.filter((movement) => movement.tipo === 'entrada').length}</strong>
-          </div>
-          <div>
-            <span>Salidas</span>
-            <strong>{movements.filter((movement) => movement.tipo === 'salida').length}</strong>
-          </div>
+  const renderMovements = () => {
+    if (status === 'loading') {
+      return (
+        <div className="list-skeleton">
+          <p role="status" className="visually-hidden">Cargando historial</p>
+          {Array.from({ length: 4 }, (_, index) => <div key={index} />)}
         </div>
-
-        <div className="kardex-table-container">
-          <table className="kardex-table">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Tipo</th>
-                <th>Motivo</th>
-                <th>Cantidad</th>
-                <th>Stock anterior</th>
-                <th>Stock resultante</th>
-              </tr>
-            </thead>
-            <tbody>
-              {movements.map((movement) => (
-                <tr key={movement.id}>
-                  <td data-label="Fecha">
-                    <strong>{formatDate(movement.fecha)}</strong>
-                    {movement.notas && <span className="movement-note">{movement.notas}</span>}
-                  </td>
-                  <td data-label="Tipo">
-                    <span className={`movement-badge ${movement.tipo}`}>
-                      {movement.tipo === 'entrada' ? 'Entrada' : 'Salida'}
-                    </span>
-                  </td>
-                  <td data-label="Motivo">{movement.motivo}</td>
-                  <td data-label="Cantidad" className={movement.tipo}>{movement.tipo === 'entrada' ? '+' : '-'}{movement.cantidad}</td>
-                  <td data-label="Stock anterior">{movement.stock_anterior}</td>
-                  <td data-label="Stock resultante"><strong>{movement.stock_resultante}</strong></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      );
+    }
+    if (!data) {
+      return (
+        <ReadNotice status={missing ? 'missing' : status} failure="No se pudo cargar el historial del producto."
+          onRetry={() => setAttempt((value) => value + 1)} />
+      );
+    }
+    if (data.movements.length === 0) {
+      return (
+        <div className="notice">
+          <strong>Sin movimientos registrados</strong>
+          <p>{fromDate || toDate ? 'No hay movimientos entre esas fechas.' : 'Las entradas y salidas de este producto aparecerán aquí.'}</p>
         </div>
-      </section>
-    );
-  }
+      );
+    }
+    return <MovementTable key={`${fromDate}:${toDate}`} movements={data.movements} />;
+  };
 
   return (
-    <div className="kardex-content">
-        <header className="kardex-header">
-          <div>
-            <Link className="back-link" to="/productos">Volver a productos</Link>
-            <h1 ref={heading} tabIndex={-1}>{product?.nombre ?? 'Kardex del producto'}</h1>
-            {product && (
-              <p>
-                Stock actual: <strong>{product.stock_actual}</strong> · Stock mínimo:{' '}
-                <strong>{product.stock_minimo}</strong>
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Actualizar kardex"
-            onClick={() => setReloadKey((value) => value + 1)}
-          >
-            <RefreshCw size={18} />
+    <div className="history">
+      <header>
+        <Link className="back-link" to={missing ? '/productos' : `/productos/${productId}`}>
+          {missing ? 'Volver a productos' : 'Volver al producto'}
+        </Link>
+        <h1 ref={heading} tabIndex={-1}>{product ? `Historial de ${productTitle(product)}` : 'Historial del producto'}</h1>
+        {product && (
+          <p className="muted">{product.codigo}, {productCount(product.stock_actual)} en bodega, mínimo {product.stock_minimo}</p>
+        )}
+      </header>
+
+      {!missing && <section className="history-filters" aria-label="Filtros por fecha">
+        <Field id="history-from" label="Desde">
+          {(control) => <input {...control} type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} />}
+        </Field>
+        <Field id="history-to" label="Hasta" error={filterError}>
+          {(control) => <input {...control} type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />}
+        </Field>
+        {(fromDate || toDate) && (
+          <button type="button" className="plain-button" onClick={() => { setFromDate(''); setToDate(''); }}>
+            Limpiar fechas
           </button>
-        </header>
+        )}
+        <button type="button" className="refresh-button" disabled={refreshing}
+          onClick={() => setAttempt((value) => value + 1)}>
+          Actualizar historial
+        </button>
+      </section>}
 
-        <section className="kardex-filters" aria-label="Filtros por fecha">
-          <label htmlFor="kardex-from-date">
-            <span>Desde</span>
-            <input
-              id="kardex-from-date"
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-            />
-          </label>
-          <label htmlFor="kardex-to-date">
-            <span>Hasta</span>
-            <input
-              id="kardex-to-date"
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-            />
-          </label>
-          {(fromDate || toDate) && (
-            <button
-              type="button"
-              className="clear-date-filter"
-              onClick={() => {
-                setFromDate('');
-                setToDate('');
-              }}
-            >
-              <X size={15} /> Limpiar
-            </button>
-          )}
-          {filterError && <p className="filter-error" role="alert">{filterError}</p>}
-        </section>
-
-        {movementContent}
+      {!filterError && <section className="card history-card" aria-label="Movimientos">{renderMovements()}</section>}
     </div>
   );
 }

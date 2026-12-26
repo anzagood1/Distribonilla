@@ -15,7 +15,11 @@ const mock = vi.hoisted(() => ({
   registerInventoryExit: vi.fn(),
 }));
 
-vi.mock('../../src/services/productService', () => mock);
+vi.mock('../../src/services/productService', () => ({
+  ...mock,
+  // The history reads only its product. Both pages share the products of each test.
+  getProduct: async (scope: unknown) => (await mock.getProducts(scope))[0],
+}));
 
 function session(actor: string, generation = 1): Session {
   return {
@@ -91,7 +95,7 @@ const activity = {
 };
 
 // In the products page the name is in the list and in the panel.
-const visible = (name: string) => screen.findByRole('heading', { name });
+const visible = (name: string) => screen.findByRole('heading', { name: new RegExp(`(^|^Historial de )${name}$`) });
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -100,11 +104,11 @@ function deferred<T>() {
 }
 
 function refresh(kind: Page) {
-  fireEvent.click(screen.getByRole('button', { name: kind === 'catalog' ? 'Actualizar lista' : 'Actualizar kardex' }));
+  fireEvent.click(screen.getByRole('button', { name: kind === 'catalog' ? 'Actualizar lista' : 'Actualizar historial' }));
 }
 
 function expectHidden(kind: Page) {
-  for (const marker of ['Artículo sintético A', 'PRD-00008', '83', 'Salida: Detalle ficticio A', 'Detalle ficticio A', 'Nota ficticia A', '+13']) {
+  for (const marker of ['Artículo sintético A', 'PRD-00008', '83', 'Salida: Detalle ficticio A', 'Entrada: Detalle ficticio A', 'Nota ficticia A', '+13']) {
     expect(screen.queryAllByText(marker, { exact: true })).toHaveLength(0);
   }
   expect(screen.queryByRole('table')).toBeNull();
@@ -113,8 +117,8 @@ function expectHidden(kind: Page) {
     // Neither the amounts of the filters.
     expect(screen.queryByRole('button', { name: /Activos|Stock bajo|Agotados|Inactivos/ })).toBeNull();
   } else {
-    expect(screen.getByRole('heading', { name: 'Kardex del producto' })).toBeTruthy();
-    expect(screen.queryByText(/Stock actual:/)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Historial del producto' })).toBeTruthy();
+    expect(screen.queryByText(/en bodega/)).toBeNull();
   }
 }
 
@@ -143,8 +147,8 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
       expect(panel.getByText('83')).toBeTruthy();
       expect(await panel.findByText('Salida: Detalle ficticio A')).toBeTruthy();
     } else {
-      expect(screen.getByRole('heading', { name: sample.nombre })).toBeTruthy();
-      expect(screen.getByText('Detalle ficticio A')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Historial de ' + sample.nombre })).toBeTruthy();
+      expect(screen.getByText('Entrada: Detalle ficticio A')).toBeTruthy();
       expect(screen.getByText('Nota ficticia A')).toBeTruthy();
       expect(screen.getByText('+13')).toBeTruthy();
     }
@@ -164,7 +168,7 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
   it('keeps the snapshot when the tab returns with a new session object and the same token', async () => {
     const view = await loadVisible();
     view.rerender(page(kind, session(active.user.id)));
-    expect(screen.getByRole('heading', { name: sample.nombre })).toBeTruthy();
+    expect(await visible(sample.nombre)).toBeTruthy();
     await act(async () => {});
     expect(mock.getProducts).toHaveBeenCalledTimes(1);
   });
@@ -197,6 +201,7 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
   it('does not let an obsolete result replace a successful result of the current authorization', async () => {
     const obsolete = deferred<typeof sample[]>();
     mock.getProducts.mockReturnValueOnce(obsolete.promise).mockResolvedValueOnce([other]);
+    mock.getRecentMovements.mockResolvedValue([]);
     mock.getProductMovements.mockResolvedValueOnce([activity]).mockResolvedValueOnce([
       { ...activity, motivo: 'Detalle ficticio B', notas: null },
     ]);
@@ -205,9 +210,9 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
     view.rerender(page(kind, session('active-b', 2)));
     await visible(other.nombre);
     await act(async () => { obsolete.resolve([sample]); });
-    expect(screen.getByRole('heading', { name: other.nombre })).toBeTruthy();
+    expect(await visible(other.nombre)).toBeTruthy();
     expect(screen.queryByText(sample.nombre, { exact: true })).toBeNull();
-    expect(screen.queryByText('Detalle ficticio A')).toBeNull();
+    expect(screen.queryByText(/Detalle ficticio A/)).toBeNull();
   });
 
   it('hides the snapshot on logout, starts no new read and ignores completion of pending work', async () => {

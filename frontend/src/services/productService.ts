@@ -60,13 +60,15 @@ export async function getProducts(
   return products;
 }
 
-export async function createProduct(
-  product: ProductCreate
-): Promise<Product> {
-  const response = await api.post<Product>(
-    '/api/v1/inventory/items/',
-    product
-  );
+export async function getProduct(read: InventoryRead, productId: number): Promise<Product> {
+  return (await api.get<Product>(`/api/v1/inventory/items/${productId}`, await authorizeRead(read))).data;
+}
+
+/** Sending the same product with the same key again never creates it twice. */
+export async function createProduct(product: ProductCreate, key: string): Promise<Product> {
+  const response = await api.post<Product>('/api/v1/inventory/items/', product, {
+    headers: { 'Idempotency-Key': key }, timeout: 30_000,
+  });
 
   return response.data;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
 import { useInventoryMovement } from '../services/inventoryMovementIntent';
 import { movementDrafts, newMovementDraft, type MovementDraft } from '../services/movementDraft';
@@ -72,6 +72,8 @@ export function ProductPanel({ actor, product, refreshing, headingRef }: Product
   const openType = useRef<MovementDraft['type']>(undefined);
   const state = productState(product);
   const blocked = blockedReason(product, Boolean(pending));
+  // CreateProduct leaves here who has just been born.
+  const created = (useLocation().state as { created?: number } | null)?.created === product.id;
   const saved = confirmed?.payload.producto_id === product.id ? confirmed : undefined;
 
   // When the form closes, the focus returns to the button that opened it.
@@ -94,7 +96,7 @@ export function ProductPanel({ actor, product, refreshing, headingRef }: Product
     <>
       {/* Editar goes beside the name when the API can change a product. */}
       <header>
-        <h2 ref={headingRef} tabIndex={-1}>{productTitle(product)}</h2>
+        <h2 ref={headingRef} tabIndex={-1} aria-describedby={created ? 'product-notice' : undefined}>{productTitle(product)}</h2>
         <p className="muted">{product.codigo}, {formatPrice(product.precio_unitario)}</p>
         {product.descripcion && <p className="product-description">{product.descripcion}</p>}
       </header>
@@ -105,7 +107,8 @@ export function ProductPanel({ actor, product, refreshing, headingRef }: Product
           <span className={state.className}>{state.label}.{stockNote(product)}</span>
         </p>
       </div>
-      <p role="status" className="saved-movement">
+      <p id="product-notice" role="status" className="saved-movement">
+        {created && !saved && `Producto creado con el código ${product.codigo}.`}
         {saved && `${saved.type === 'entrada' ? 'Entrada' : 'Salida'} guardada.${refreshing ? '' : ` ${productTitle(product)} tiene ahora ${productCount(product.stock_actual)}.`}`}
       </p>
       {draft && !(pending && pending.phase !== 'sending') ? (

@@ -42,7 +42,8 @@ export function MovementForm({ actor, draft, product, saving }: MovementFormProp
   const invalidReason = reason.trim() ? undefined : 'Indica el motivo de la entrada.';
 
   useLeaveWarning(isWritten(draft));
-  useEffect(() => { formRef.current?.querySelector('input')?.focus(); }, []);
+  // It starts in the quantity, and returns there when it could not be saved.
+  useEffect(() => { formRef.current?.querySelector('input')?.focus(); }, [failure]);
 
   const change = (field: Partial<MovementDraft>) => {
     setFailure(undefined);
