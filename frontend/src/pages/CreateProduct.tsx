@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { inventoryServiceUnavailable, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
 import { Field } from '../components/Field';
+import { LeaveDialog } from '../components/LeaveDialog';
 import { useLeaveWarning } from '../hooks/useLeaveWarning';
 import { usePage } from '../hooks/usePage';
 import {
@@ -22,19 +23,29 @@ const rejectedFields: Required<ProductErrors> = {
   stock_minimo: wholeNumberError,
 };
 
-type Failure = { fields?: ProductErrors; message?: string; unanswered?: boolean; renewKey?: boolean };
+type Failure = {
+  fields?: ProductErrors;
+  message?: string;
+  unanswered?: boolean;
+  /** The server looked for the key: it is known whether an earlier attempt created the product. */
+  resolved?: boolean;
+  renewKey?: boolean;
+};
 
-function explain(error: unknown): Failure {
+/** Unconfirmed: an earlier attempt had no answer. */
+function explain(error: unknown, unconfirmed: boolean): Failure {
   const invalid = { message: 'No se pudo crear el producto. Revisa los datos e inténtalo de nuevo.' };
   if (!isAxiosError<{ detail?: unknown }>(error)) return invalid;
   const { status, data } = error.response ?? {};
   if (status === 401 || status === 403) {
-    return { message: 'No se guardó: tu sesión terminó o no tiene permiso. Vuelve a iniciar sesión, lo que escribiste seguirá aquí.' };
+    return unconfirmed ? {
+      message: 'Tu sesión terminó o no tiene permiso, y todavía no sabemos si el primer envío creó el producto. Vuelve a iniciar sesión y presiona Reintentar: no se creará dos veces.',
+    } : { message: 'No se guardó: tu sesión terminó o no tiene permiso. Vuelve a iniciar sesión, lo que escribiste seguirá aquí.' };
   }
   if (status === 409) {
     return data?.detail === 'Ya existe un producto con ese código'
-      ? { message: 'No se guardó: el código que tocaba ya estaba en uso. Presiona Crear producto otra vez y se usará el siguiente.' }
-      : { message: 'El producto ya se había creado con los datos del primer envío. Búscalo en la lista antes de crear otro.', renewKey: true };
+      ? { message: 'No se guardó: el código que tocaba ya estaba en uso. Presiona Crear producto otra vez y se usará el siguiente.', resolved: true }
+      : { message: 'El producto ya se había creado con los datos del primer envío. Búscalo en la lista antes de crear otro.', resolved: true, renewKey: true };
   }
   if (status === 422) {
     const rejected: { loc?: unknown[] }[] = Array.isArray(data?.detail) ? data.detail : [];
@@ -42,7 +53,13 @@ function explain(error: unknown): Failure {
       ([field]) => rejected.some(({ loc }) => loc?.[1] === field)));
     return Object.keys(fields).length > 0 ? { fields } : invalid;
   }
-  if (status === 503) return { message: inventoryServiceUnavailable };
+  if (status === 503) {
+    return {
+      message: unconfirmed
+        ? 'El servicio no está disponible en este momento, y todavía no sabemos si el primer envío creó el producto. Reintenta en unos minutos: no se creará dos veces.'
+        : inventoryServiceUnavailable,
+    };
+  }
   return {
     message: 'El servidor no respondió y no sabemos si se creó. Puedes reintentar: no se creará dos veces.', unanswered: true,
   };
@@ -58,6 +75,7 @@ function CreateProduct() {
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const sending = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
   const [failure, setFailure] = useState<Failure>();
   const form = useRef<HTMLFormElement>(null);
   const errors = { ...failure?.fields, ...(submitted ? withoutEmpty(validateProduct(draft)) : {}) };
@@ -91,17 +109,21 @@ function CreateProduct() {
 
     sending.current = true;
     setSaving(true);
+    setCancelling(false);
     setFailure(undefined);
+    const unansweredSince = draft.unansweredSince ?? Date.now();
+    store({ ...draft, unansweredSince });
     try {
       const { id } = await createProduct(toProduct(draft), draft.key);
       store(undefined);
       await navigate(`/productos/${id}`, { replace: true, state: { created: id } });
     } catch (error) {
-      const next = explain(error);
+      const next = explain(error, draft.unansweredSince !== undefined);
+      const before = next.resolved ? undefined : draft.unansweredSince;
       store({
         ...draft,
         key: next.renewKey ? crypto.randomUUID() : draft.key,
-        unansweredSince: next.unanswered ? draft.unansweredSince ?? Date.now() : undefined,
+        unansweredSince: next.unanswered ? unansweredSince : before,
       });
       setFailure(next);
     } finally {
@@ -149,9 +171,24 @@ function CreateProduct() {
           <button type="submit" className="primary-button" disabled={saving}>
             {saving ? 'Guardando…' : draft.unansweredSince ? 'Reintentar' : 'Crear producto'}
           </button>
-          <Link className="plain-button" to="/productos" onClick={() => store(undefined)}>Cancelar</Link>
+          <Link className="plain-button" to="/productos" onClick={(event) => {
+            if (!draft.unansweredSince) return store(undefined);
+            // Its key is what prevents a second product.
+            event.preventDefault();
+            setCancelling(true);
+          }}>Cancelar</Link>
         </div>
       </form>
+      {cancelling && draft.unansweredSince && (
+        <LeaveDialog title={saving ? 'Se está guardando el producto' : 'Quizá este producto ya se creó'}
+          text={saving ? 'Espera la respuesta del servidor para no crearlo dos veces.'
+            : 'El servidor no respondió al primer envío. Si lo descartas y lo creas otra vez, podrías tener dos iguales. Sigue aquí para reintentar sin duplicarlo, o descártalo y búscalo en la lista.'}
+          stay="Seguir aquí" onStay={() => setCancelling(false)} discard="Descartar e ir a la lista"
+          onDiscard={saving ? undefined : () => {
+            store(undefined);
+            void navigate('/productos');
+          }} />
+      )}
     </div>
   );
 }

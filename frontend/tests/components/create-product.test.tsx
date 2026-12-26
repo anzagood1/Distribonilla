@@ -250,3 +250,99 @@ it('forgets the draft with Cancelar', async () => {
   await act(() => router.navigate('/productos/nuevo'));
   expect(field('Nombre').value).toBe('');
 });
+
+const lost = () => new AxiosError('Network Error', 'ERR_NETWORK');
+const cancel = () => fireEvent.click(screen.getByRole('link', { name: 'Cancelar' }));
+async function loseTheAnswer() {
+  mocks.createProduct.mockRejectedValueOnce(lost());
+  const page = open();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  submit();
+  await screen.findByRole('button', { name: 'Reintentar' });
+  return page;
+}
+
+it('asks before forgetting a product that may already exist, and keeps its key when the person stays', async () => {
+  const { router } = await loseTheAnswer();
+  cancel();
+  const dialog = screen.getByRole('dialog', { name: 'Quizá este producto ya se creó' });
+  expect(dialog.textContent).toContain('podrías tener dos iguales');
+  expect(router.state.location.pathname).toBe('/productos/nuevo');
+  fireEvent.click(screen.getByRole('button', { name: 'Seguir aquí' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field('Nombre').value).toBe('Camiseta');
+
+  mocks.createProduct.mockResolvedValueOnce({ id: 8 });
+  submit('Reintentar');
+  await screen.findByText('Otra página');
+  expect(keys()[1]).toBe(keys()[0]);
+});
+
+it('forgets it and goes to the list only when the person says so', async () => {
+  const { router } = await loseTheAnswer();
+  cancel();
+  fireEvent.click(screen.getByRole('button', { name: 'Descartar e ir a la lista' }));
+  await screen.findByText('Otra página');
+  expect(router.state.location.pathname).toBe('/productos');
+  await act(() => router.navigate('/productos/nuevo'));
+  expect(field('Nombre').value).toBe('');
+  expect(screen.getByRole('button', { name: 'Crear producto' })).toBeTruthy();
+});
+
+it('does not let go of a product that is still being sent', async () => {
+  const saving = Promise.withResolvers<{ id: number }>();
+  mocks.createProduct.mockReturnValueOnce(saving.promise);
+  const { router } = open();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  submit();
+  cancel();
+  expect(screen.getByRole('dialog', { name: 'Se está guardando el producto' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Descartar e ir a la lista' })).toBeNull();
+  // Leaving by another way and coming back does not lose the key either.
+  await act(() => router.navigate('/productos'));
+  await act(() => router.navigate('/productos/nuevo'));
+  cancel();
+  expect(screen.getByRole('dialog', { name: 'Quizá este producto ya se creó' })).toBeTruthy();
+  await act(async () => saving.reject(lost()));
+  expect(screen.getByRole('button', { name: 'Descartar e ir a la lista' })).toBeTruthy();
+});
+
+it.each([
+  [401, undefined, 'Tu sesión terminó o no tiene permiso, y todavía no sabemos si el primer envío creó el producto. Vuelve a iniciar sesión y presiona Reintentar: no se creará dos veces.'],
+  [403, undefined, 'Tu sesión terminó o no tiene permiso, y todavía no sabemos si el primer envío creó el producto. Vuelve a iniciar sesión y presiona Reintentar: no se creará dos veces.'],
+  [503, undefined, 'El servicio no está disponible en este momento, y todavía no sabemos si el primer envío creó el producto. Reintenta en unos minutos: no se creará dos veces.'],
+  // The server checks the values before looking for the first request.
+  [422, [{ loc: ['body', 'nombre'] }], 'Usa un nombre de hasta 150 caracteres.'],
+])('still remembers that the first request is unconfirmed after a %i', async (status, detail, message) => {
+  const { unmount } = await loseTheAnswer();
+  mocks.createProduct.mockRejectedValueOnce(answer(status, detail));
+  submit('Reintentar');
+  expect(await screen.findByText(message)).toBeTruthy();
+  cancel();
+  expect(screen.getByRole('dialog', { name: 'Quizá este producto ya se creó' })).toBeTruthy();
+  // Also after signing in again.
+  unmount();
+  open();
+  cancel();
+  fireEvent.click(screen.getByRole('button', { name: 'Seguir aquí' }));
+  mocks.createProduct.mockResolvedValueOnce({ id: 8 });
+  submit('Reintentar');
+  await screen.findByText('Otra página');
+  expect(new Set(keys()).size).toBe(1);
+});
+
+it.each([
+  ['the server rejects the first request', answer(503), 0],
+  ['the server confirms that it did not create it', answer(409, 'Ya existe un producto con ese código'), 1],
+])('does not ask when %s', async (_, failure, lostBefore) => {
+  if (lostBefore) await loseTheAnswer();
+  else {
+    open();
+    write({ Nombre: 'Camiseta', Precio: '20' });
+  }
+  mocks.createProduct.mockRejectedValueOnce(failure);
+  submit(lostBefore ? 'Reintentar' : 'Crear producto');
+  await screen.findByRole('button', { name: 'Crear producto' });
+  cancel();
+  await screen.findByText('Otra página');
+});

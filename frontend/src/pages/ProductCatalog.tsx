@@ -161,7 +161,12 @@ function ProductCatalog() {
         <Link className="secondary-button" to="/productos/nuevo">Nuevo producto</Link>
       </header>
       {renderContent()}
-      {blocker.state === 'blocked' && written && <LeaveDialog blocker={blocker} saving={saving} onDiscard={discard} />}
+      {blocker.state === 'blocked' && written && (
+        <LeaveDialog title={saving ? 'Se está guardando el movimiento' : '¿Descartar lo que escribiste?'}
+          text={saving ? 'Al terminar irás a la página que elegiste.' : 'El movimiento todavía no se guardó.'}
+          stay={saving ? 'Quedarme aquí' : 'Seguir editando'} onStay={() => blocker.reset()}
+          discard="Descartar" onDiscard={saving ? undefined : discard} />
+      )}
     </div>
   );
 }

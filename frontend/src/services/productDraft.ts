@@ -7,7 +7,7 @@ export type ProductDraft = Readonly<Record<TextField, string> & {
   aplica_iva: boolean;
   /** The same for every attempt, so that the server never creates the product twice. */
   key: string;
-  /** Moment of the first attempt without an answer. */
+  /** Moment of the first attempt that nobody has confirmed: it is on its way or its answer was lost. */
   unansweredSince?: number;
 }>;
 
