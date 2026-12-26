@@ -9,6 +9,7 @@ import ProductKardex from '../../src/pages/ProductKardex';
 
 const mock = vi.hoisted(() => ({
   getProducts: vi.fn(),
+  getMe: vi.fn(),
   getProductMovements: vi.fn(),
   getRecentMovements: vi.fn(),
   registerInventoryEntry: vi.fn(),

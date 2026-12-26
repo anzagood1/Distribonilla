@@ -95,10 +95,13 @@ def test_tc_inv_12_update_rejects_negative_or_null_threshold(valor):
         ItemUpdate(stock_minimo=valor)
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_tc_inv_12_update_with_negative_threshold_keeps_product(client, db_session):
     product = add_product(db_session, "P-1", stock_actual=5, stock_minimo=3)
 
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         response = client.put(
             f"{ITEMS_URL}{product.id}",
@@ -155,6 +158,7 @@ def test_low_stock_excludes_inactive_products(
     assert flags == {"ACTIVO": True, "INACTIVO": False}
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_low_stock_flag_follows_stock_changes(
     client, db_session, authenticated_stock_requests
 ):
@@ -174,7 +178,9 @@ def test_low_stock_flag_follows_stock_changes(
     db_session.commit()
     assert stock_bajo() is False
 
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         response = client.put(
             f"{ITEMS_URL}{product.id}",
@@ -186,10 +192,13 @@ def test_low_stock_flag_follows_stock_changes(
         app.dependency_overrides.pop(get_current_user, None)
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_put_rejects_direct_stock_actual_changes(client, db_session):
     product = add_product(db_session, "P-1", stock_actual=5, stock_minimo=3)
 
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         response = client.put(
             f"{ITEMS_URL}{product.id}",

@@ -9,7 +9,7 @@ from supabase_auth.errors import AuthError, AuthRetryableError, AuthUnknownError
 
 from app.core.supabase import create_supabase_client
 from app.db.session import SessionLocal
-from app.models.inventory import Usuario
+from app.models.inventory import Rol, Usuario
 
 logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -101,3 +101,19 @@ def get_current_user(
 
 
 CURRENT_USER_DEPENDENCY = Depends(get_current_user)
+
+
+def role_name(db: Session, user: Usuario) -> str | None:
+    return db.query(Rol.nombre).filter(Rol.id == user.rol_id).scalar()
+
+
+def require_admin(
+    user: Usuario = CURRENT_USER_DEPENDENCY, db: Session = DB_DEPENDENCY
+) -> Usuario:
+    """The same rule as es_admin() in the database. Add it to a route to reserve it."""
+    if role_name(db, user) != "Administrador":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo un administrador puede hacer este cambio",
+        )
+    return user

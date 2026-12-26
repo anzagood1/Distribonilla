@@ -4,6 +4,7 @@ import { openWorkspace, product } from './workspace';
 
 const mocks = vi.hoisted(() => ({
   getProducts: vi.fn(),
+  getMe: vi.fn(),
 }));
 vi.mock('../../src/services/productService', () => mocks);
 

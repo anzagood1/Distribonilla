@@ -24,6 +24,9 @@ export interface ProductCreate {
   aplica_iva: boolean;
 }
 
+/** Only what changes, and what the person saw: the server rejects it if that is no longer true. */
+export type ProductChange = Partial<Omit<Product, 'id'>> & { esperado: Partial<Omit<Product, 'id'>> };
+
 export interface InventoryMovement {
   id: number;
   producto_id: number;

@@ -6,16 +6,19 @@ import {
 } from '../../src/services/inventoryMovementIntent';
 import {
   createProduct,
+  getMe,
   getProductMovements,
   getProducts,
   getRecentMovements,
   registerInventoryEntry,
   registerInventoryExit,
+  updateProduct,
 } from '../../src/services/productService';
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  put: vi.fn(),
   requestUse: vi.fn(),
   getSession: vi.fn(),
 }));
@@ -26,6 +29,7 @@ vi.mock('axios', async (original) => ({
     create: () => ({
       get: mocks.get,
       post: mocks.post,
+      put: mocks.put,
       interceptors: { request: { use: mocks.requestUse } },
     }),
   },
@@ -185,4 +189,22 @@ it('attaches an access token only when a session exists', async () => {
   expect((await interceptor({ headers: {} })).headers.Authorization).toBeUndefined();
   mocks.getSession.mockResolvedValueOnce({ data: { session: { access_token: 'fixture-token' } } });
   expect((await interceptor({ headers: {} })).headers.Authorization).toBe('Bearer fixture-token');
+});
+
+it('changes a product only with the session of who wrote the change', async () => {
+  mocks.put.mockResolvedValue({ data: { id: 8, talla: 'L' } });
+  const change = { talla: 'L', esperado: { talla: 'M' } };
+  expect(await updateProduct(8, change, 'actor-a')).toEqual({ id: 8, talla: 'L' });
+  expect(mocks.put.mock.calls).toEqual([['/api/v1/inventory/items/8', change,
+    { headers: { Authorization: 'Bearer fixture-token-actor-a' }, timeout: 30_000 }]]);
+
+  mocks.getSession.mockResolvedValue(actor('actor-b'));
+  await expect(updateProduct(8, change, 'actor-a')).rejects.toMatchObject({ code: 'ERR_INVENTORY_SESSION' });
+  expect(mocks.put).toHaveBeenCalledTimes(1);
+});
+
+it('reads the name and the role of the person', async () => {
+  mocks.get.mockResolvedValue({ data: { nombre: 'Rosa', rol: 'Empleado' } });
+  expect(await getMe({ actor: 'actor-a', signal: new AbortController().signal })).toEqual({ nombre: 'Rosa', rol: 'Empleado' });
+  expect(mocks.get.mock.calls[0][0]).toBe('/api/v1/users/me');
 });
