@@ -11,7 +11,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.schemas.inventory import MAX_STOCK
+from app.schemas.inventory import MAX_STOCK, sin_nul
 from app.services.stock_alerts import es_stock_bajo
 
 # Límites de lo que se envía. No van en la respuesta: un dato antiguo debe poder leerse.
@@ -44,12 +44,6 @@ def _sin_espacios(value: str | None) -> str | None:
     return value
 
 
-def _sin_nul(value: str | None) -> str | None:
-    if value is not None and "\x00" in value:
-        raise ValueError("El campo contiene un carácter no permitido")
-    return value
-
-
 class ItemBase(BaseModel):
     nombre: str = Field(..., max_length=150)
     descripcion: str | None = None
@@ -72,7 +66,7 @@ class ItemCreate(ItemBase):
     stock_actual: int = Field(0, ge=0, le=MAX_STOCK)
     stock_minimo: int = Field(0, ge=0, le=MAX_STOCK)
 
-    _sin_nul = field_validator(*TEXTOS)(_sin_nul)
+    _sin_nul = field_validator(*TEXTOS)(sin_nul)
     _codigo_sin_espacios = field_validator("codigo")(_sin_espacios)
 
     def model_dump(self, **kwargs: Any) -> dict:
@@ -97,7 +91,7 @@ class ItemUpdate(BaseModel):
 
     _normalizar_talla = field_validator("talla")(_normalizar_talla)
     _sin_espacios = field_validator("codigo", "nombre")(_sin_espacios)
-    _sin_nul = field_validator(*TEXTOS)(_sin_nul)
+    _sin_nul = field_validator(*TEXTOS)(sin_nul)
 
     @field_validator(
         "codigo", "nombre", "precio_unitario", "stock_minimo", "aplica_iva", "activo"

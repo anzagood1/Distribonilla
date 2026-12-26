@@ -89,6 +89,23 @@ def test_key_is_still_trimmed(serve, route):
     assert [row.key for row in added if isinstance(row, IdempotencyKey)] == ["k 1"]
 
 
+@pytest.mark.parametrize(
+    ("route", "field"),
+    [("entries", "motivo"), ("entries", "notas"), ("exits", "notas")],
+)
+def test_null_character_in_a_movement_is_422(serve, route, field):
+    """PostgreSQL cannot store it: without this check the answer is a 500."""
+    _, added = serve()
+    body = {"producto_id": 1, "cantidad": 2, "motivo": REASONS[route]}
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v1/inventory/{route}", json={**body, field: "Antes\x00después"}
+        )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+    assert not added
+
+
 @pytest.mark.parametrize("params", [{}, {"from_date": "9999-12-31"}])
 def test_last_representable_day_is_a_valid_filter(client, db_session, params):
     app.dependency_overrides[get_current_user] = lambda: Usuario(id=1, activo=True)

@@ -8,11 +8,20 @@ MAX_STOCK = 2_147_483_647
 Cantidad = Annotated[StrictInt, Field(gt=0, le=MAX_STOCK)]
 
 
+def sin_nul(value: str | None) -> str | None:
+    """PostgreSQL no puede guardar el carácter nulo."""
+    if value is not None and "\x00" in value:
+        raise ValueError("El campo contiene un carácter no permitido")
+    return value
+
+
 class InventoryEntryCreate(BaseModel):
     producto_id: StrictInt = Field(..., gt=0)
     cantidad: Cantidad
     motivo: str = Field(..., min_length=1, max_length=500)
     notas: str | None = Field(default=None, max_length=2000)
+
+    _sin_nul = field_validator("motivo", "notas")(sin_nul)
 
     @field_validator("motivo")
     @classmethod
