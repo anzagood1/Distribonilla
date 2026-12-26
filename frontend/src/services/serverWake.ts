@@ -6,6 +6,8 @@ export type ServerWait = 'waking' | 'offline';
 
 /** The session could not be renewed because Supabase did not answer. */
 export const SESSION_NETWORK_ERROR = 'ERR_SESSION_NETWORK';
+/** The session of the browser ended or is of another person: nothing was sent. */
+export const SESSION_CHANGED = 'ERR_INVENTORY_SESSION';
 
 /** How long a read may wait for its answer: a host that holds it while the server starts still delivers it. */
 export const WAKE_LIMIT_MS = 90_000;

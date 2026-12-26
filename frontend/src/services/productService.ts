@@ -9,7 +9,7 @@ import type {
 } from '../types/product';
 import { supabase } from '../utils/supabase';
 import { apiBaseUrl } from './api';
-import { SESSION_NETWORK_ERROR, WAKE_LIMIT_MS } from './serverWake';
+import { SESSION_CHANGED, SESSION_NETWORK_ERROR, WAKE_LIMIT_MS } from './serverWake';
 
 const api = axios.create({
   baseURL: apiBaseUrl,
@@ -38,7 +38,7 @@ async function authorizeRead({ actor, signal }: InventoryRead) {
   if (isAuthRetryableFetchError(auth?.error)) throw new AxiosError('Network Error', SESSION_NETWORK_ERROR);
   if (!actor || auth?.error || session?.user?.id !== actor || !session.access_token?.trim() ||
       (session.expires_at !== undefined && session.expires_at <= Date.now() / 1000)) {
-    throw new AxiosError('Inventory session unavailable', 'ERR_INVENTORY_SESSION');
+    throw new AxiosError('Inventory session unavailable', SESSION_CHANGED);
   }
 
   // As for movements, the interceptor skips lookup when the validated bearer is supplied.
@@ -64,10 +64,31 @@ export async function getProduct(read: InventoryRead, productId: number): Promis
   return (await api.get<Product>(`/api/v1/inventory/items/${productId}`, await authorizeRead(read))).data;
 }
 
+/**
+ * The token to write with, only while the session is of who wrote the data: another tab may have changed it.
+ * A session that takes more than 5 seconds to answer does not count.
+ */
+async function tokenToWrite(actor: string) {
+  if (!supabase) return;
+  const lookup = supabase.auth.getSession();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The HTTP timeout starts only after a usable session has been found.
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 5_000);
+  });
+  const auth = await Promise.race([lookup, deadline])
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
+  const session = auth?.data.session;
+  if (!auth?.error && session?.user?.id === actor && session.access_token) return session.access_token;
+}
+
 /** Sending the same product with the same key again never creates it twice. */
-export async function createProduct(product: ProductCreate, key: string): Promise<Product> {
+export async function createProduct(product: ProductCreate, key: string, actor: string): Promise<Product> {
+  const token = await tokenToWrite(actor);
+  if (!token) throw new AxiosError('Inventory session unavailable', SESSION_CHANGED);
   const response = await api.post<Product>('/api/v1/inventory/items/', product, {
-    headers: { 'Idempotency-Key': key }, timeout: 30_000,
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': key }, timeout: 30_000,
   });
 
   return response.data;
@@ -82,23 +103,13 @@ export type InventoryDispatch = Readonly<{
 async function postMovement(
   route: 'entries' | 'exits', payload: InventoryEntryCreate, intent: InventoryDispatch
 ) {
-  if (!supabase) return 'actor';
-  const lookup = supabase.auth.getSession();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // The HTTP timeout starts only after a usable session has been found.
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), 5_000);
-  });
-  const auth = await Promise.race([lookup, deadline])
-    .catch(() => null)
-    .finally(() => clearTimeout(timer));
-  const session = auth?.data.session;
-  if (auth?.error || session?.user?.id !== intent.actor || !session.access_token) return 'actor';
+  const token = await tokenToWrite(intent.actor);
+  if (!token) return 'actor';
   if (!intent.isWithinWindow()) return 'expired';
 
   try {
     const { status, data } = await api.post<InventoryMovement>('/api/v1/inventory/' + route, payload, {
-      headers: { Authorization: 'Bearer ' + session.access_token, 'Idempotency-Key': intent.key },
+      headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': intent.key },
       timeout: 15_000,
     });
     const kind = route === 'entries' ? 'entrada' : 'salida';

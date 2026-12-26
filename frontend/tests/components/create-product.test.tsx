@@ -63,7 +63,7 @@ it('uses zero when stock fields are left empty', async () => {
   write({ Nombre: 'Producto sin stock', Precio: '10' });
   submit();
   await waitFor(() => expect(mocks.createProduct).toHaveBeenCalledWith(
-    expect.objectContaining({ stock_actual: 0, stock_minimo: 0 }), expect.any(String)));
+    expect.objectContaining({ stock_actual: 0, stock_minimo: 0 }), expect.any(String), 'creator-' + actor));
 });
 
 it('rejects negative and fractional stock values', () => {
@@ -105,7 +105,7 @@ it('submits a normalized product using essential and optional fields', async () 
     stock_actual: 12,
     stock_minimo: 3,
     aplica_iva: false,
-  }, expect.any(String)));
+  }, expect.any(String), 'creator-' + actor));
 });
 
 it('opens the new product and starts the next one empty, with another key', async () => {
@@ -189,6 +189,25 @@ it('keeps the draft and its key for the same person after signing in again, neve
   submit();
   await screen.findByText('Otra página');
   expect(keys()[1]).toBe(keys()[0]);
+});
+
+it('sends nothing for the person who wrote it when the session is already of another one', async () => {
+  const other = () => new AxiosError('Inventory session unavailable', 'ERR_INVENTORY_SESSION');
+  mocks.createProduct.mockRejectedValueOnce(other()).mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'))
+    .mockRejectedValueOnce(other());
+  open();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  submit();
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'No se envió: tu sesión terminó o en este navegador entró otra persona. Vuelve a iniciar sesión con tu cuenta, lo que escribiste seguirá aquí.');
+  expect(field('Nombre').value).toBe('Camiseta');
+  // Nothing was sent, so there is nothing to confirm.
+  submit('Crear producto');
+  await screen.findByRole('button', { name: 'Reintentar' });
+  submit('Reintentar');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+    'No se envió: tu sesión terminó o en este navegador entró otra persona. Todavía no sabemos si el primer envío creó el producto. Vuelve a iniciar sesión con tu cuenta y presiona Reintentar: no se creará dos veces.'));
+  expect(new Set(keys()).size).toBe(1);
 });
 
 it('shows the rejection of the server in its field', async () => {

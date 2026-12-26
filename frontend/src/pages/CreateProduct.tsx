@@ -10,6 +10,7 @@ import {
   newProductDraft, productDrafts, toProduct, validateProduct, wholeNumberError, type ProductDraft, type ProductErrors,
 } from '../services/productDraft';
 import { createProduct } from '../services/productService';
+import { SESSION_CHANGED } from '../services/serverWake';
 
 // The server forgets a key after 24 hours. Leave more time than the request may take.
 const KEY_WINDOW_MS = (24 * 60 - 1) * 60_000;
@@ -36,6 +37,14 @@ type Failure = {
 function explain(error: unknown, unconfirmed: boolean): Failure {
   const invalid = { message: 'No se pudo crear el producto. Revisa los datos e inténtalo de nuevo.' };
   if (!isAxiosError<{ detail?: unknown }>(error)) return invalid;
+  if (error.code === SESSION_CHANGED) {
+    const sent = 'No se envió: tu sesión terminó o en este navegador entró otra persona.';
+    return {
+      message: unconfirmed
+        ? `${sent} Todavía no sabemos si el primer envío creó el producto. Vuelve a iniciar sesión con tu cuenta y presiona Reintentar: no se creará dos veces.`
+        : `${sent} Vuelve a iniciar sesión con tu cuenta, lo que escribiste seguirá aquí.`,
+    };
+  }
   const { status, data } = error.response ?? {};
   if (status === 401 || status === 403) {
     return unconfirmed ? {
@@ -95,7 +104,7 @@ function CreateProduct() {
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || !actor) return;
     setSubmitted(true);
     if (Object.keys(withoutEmpty(validateProduct(draft))).length > 0) {
       setFailure({});
@@ -114,7 +123,7 @@ function CreateProduct() {
     const unansweredSince = draft.unansweredSince ?? Date.now();
     store({ ...draft, unansweredSince });
     try {
-      const { id } = await createProduct(toProduct(draft), draft.key);
+      const { id } = await createProduct(toProduct(draft), draft.key, actor);
       store(undefined);
       await navigate(`/productos/${id}`, { replace: true, state: { created: id } });
     } catch (error) {
