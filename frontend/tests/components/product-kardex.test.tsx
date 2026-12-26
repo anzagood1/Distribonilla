@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
 import ProductKardex from '../../src/pages/ProductKardex';
@@ -16,18 +17,23 @@ const scope = expect.objectContaining({ actor: user.id, signal: expect.any(Abort
 const mocks = vi.hoisted(() => ({
   getProducts: vi.fn(),
   getProductMovements: vi.fn(),
-  navigate: vi.fn(),
-  productId: '8',
 }));
 
 vi.mock('../../src/services/productService', () => ({
   getProducts: mocks.getProducts,
   getProductMovements: mocks.getProductMovements,
 }));
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mocks.navigate,
-  useParams: () => ({ productId: mocks.productId }),
-}));
+
+
+function page() {
+  return (
+    <AuthContext.Provider value={auth}>
+      <MemoryRouter initialEntries={['/productos/8/kardex']}>
+        <Routes><Route path="/productos/:productId/kardex" element={<ProductKardex />} /></Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>
+  );
+}
 
 const product = {
   id: 8, nombre: 'Camiseta', descripcion: null, categoria_id: null,
@@ -42,26 +48,22 @@ const movement = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.productId = '8';
   mocks.getProducts.mockResolvedValue([product]);
   mocks.getProductMovements.mockResolvedValue([movement]);
 });
 afterEach(cleanup);
 
-it('loads a product movement with stock history and navigates back', async () => {
-  render(<AuthContext.Provider value={auth}><ProductKardex /></AuthContext.Provider>);
+it('loads a product movement with stock history and a link back', async () => {
+  render(page());
   expect(await screen.findByText('merma')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Camiseta' })).toBeTruthy();
   expect(screen.getByText('Prueba')).toBeTruthy();
   expect(mocks.getProductMovements).toHaveBeenCalledWith(scope, 8, '', '');
-  fireEvent.click(screen.getByRole('button', { name: /Volver al cat/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Inicio' }));
-  expect(mocks.navigate).toHaveBeenCalledWith('/productos');
-  expect(mocks.navigate).toHaveBeenCalledWith('/home');
+  expect(screen.getByRole('link', { name: 'Volver a productos' }).getAttribute('href')).toBe('/productos');
 });
 
 it('filters movements by date and clears the selected range', async () => {
-  render(<AuthContext.Provider value={auth}><ProductKardex /></AuthContext.Provider>);
+  render(page());
   await screen.findByText('merma');
   fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-01' } });
   fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-22' } });
@@ -71,7 +73,7 @@ it('filters movements by date and clears the selected range', async () => {
 });
 
 it('rejects an inverted date range before requesting movements', async () => {
-  render(<AuthContext.Provider value={auth}><ProductKardex /></AuthContext.Provider>);
+  render(page());
   await screen.findByText('merma');
   fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-01' } });
   fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-01' } });
@@ -81,7 +83,7 @@ it('rejects an inverted date range before requesting movements', async () => {
 
 it('shows an empty state when the product has no movements', async () => {
   mocks.getProductMovements.mockResolvedValue([]);
-  render(<AuthContext.Provider value={auth}><ProductKardex /></AuthContext.Provider>);
+  render(page());
   expect(await screen.findByText('Sin movimientos registrados')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Camiseta' })).toBeTruthy();
 });
@@ -90,7 +92,7 @@ it('reports a load failure and retries successfully', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     mocks.getProductMovements.mockRejectedValueOnce(new Error('fixture'));
-    render(<AuthContext.Provider value={auth}><ProductKardex /></AuthContext.Provider>);
+    render(page());
     expect(await screen.findByRole('alert')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('merma')).toBeTruthy();

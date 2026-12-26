@@ -1,22 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle,
-  ArrowUpRight,
   Boxes,
   History,
   Minus,
   PackagePlus,
-  Home,
   Plus,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react';
-import {
-  inventoryAccessDenied, inventoryConnectionHelp, inventoryServiceUnavailable, inventorySessionRequired,
-  useAuthorizedInventoryRead, useInventoryAuthorization,
-} from '../auth/useAuthorizedInventoryRead';
+import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
 import { getProducts } from '../services/productService';
 import {
   expireInventoryMovement, reconcileInventoryMovement, retryInventoryMovement, useInventoryMovement,
@@ -24,18 +18,15 @@ import {
 import InventoryAdjustmentDialog, {
   type InventoryAdjustmentType,
 } from '../components/InventoryAdjustmentDialog';
+import { ReadNotice } from '../components/ReadNotice';
+import { usePage } from '../hooks/usePage';
 import type { Product } from '../types/product';
 
-const readErrors: Partial<Record<string, string>> = {
-  denied: inventoryAccessDenied,
-  unavailable: inventoryServiceUnavailable,
-  error: 'No se pudieron cargar los productos.',
-  'no-session': inventorySessionRequired,
-};
 const noProducts: Product[] = [];
 
 function ProductCatalog() {
   const navigate = useNavigate();
+  const heading = usePage('Productos');
   const authorization = useInventoryAuthorization();
   const actor = authorization?.actor;
   const activity = useInventoryMovement(actor);
@@ -49,7 +40,6 @@ function ProductCatalog() {
   const products = inventory.data ?? noProducts;
   const pending = inventory.data ? activity?.pending : undefined;
   const loading = inventory.status === 'loading';
-  const error = readErrors[inventory.status] ?? '';
   const [adjustment, setAdjustment] = useState<{
     actor: string;
     productId: number;
@@ -118,23 +108,10 @@ function ProductCatalog() {
       );
     }
 
-    if (error) {
+    if (!inventory.data) {
       return (
-        <div className="catalog-error" role="alert">
-          <div className="error-icon"><AlertCircle size={22} /></div>
-          <div>
-            <strong>{error}</strong>
-            {inventory.status === 'error' && <p>{inventoryConnectionHelp}</p>}
-          </div>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => setReloadKey((value) => value + 1)}
-          >
-            <RefreshCw size={16} />
-            Reintentar
-          </button>
-        </div>
+        <ReadNotice status={inventory.status} failure="No se pudieron cargar los productos."
+          onRetry={() => setReloadKey((value) => value + 1)} />
       );
     }
 
@@ -187,7 +164,6 @@ function ProductCatalog() {
                 <td><span className="product-id">#{product.id}</span></td>
                 <td>
                   <div className="product-cell">
-                    <span className="product-avatar">{product.nombre.charAt(0).toUpperCase()}</span>
                     <div>
                       <span className="product-name">{product.nombre}</span>
                       <span className="product-code">Código {product.id.toString().padStart(5, '0')}</span>
@@ -244,32 +220,10 @@ function ProductCatalog() {
   };
 
   return (
-    <main className="products-page">
-      <header className="catalog-header">
-        <div className="catalog-brand">
-          <span className="catalog-brand-mark">D</span>
-          <div>
-            <span className="brand-name">Distribonilla</span>
-            <span className="brand-section">Gestión de inventario</span>
-          </div>
-        </div>
-        <nav className="catalog-nav" aria-label="Navegación principal">
-          <button type="button" onClick={() => void navigate('/home')}>
-            <Home size={16} /> Inicio
-          </button>
-          <button type="button" onClick={() => void navigate('/productos/nuevo')}>
-            <PackagePlus size={16} /> Nuevo producto
-          </button>
-        </nav>
-      </header>
-
-      <div className="catalog-content">
+    <div className="catalog-content">
         <section className="catalog-heading">
-          <div>
-            <span className="eyebrow">Catálogo</span>
-            <h1>Productos</h1>
-            <p>Consulta, busca y administra tu inventario.</p>
-          </div>
+          <h1 ref={heading} tabIndex={-1}>Productos</h1>
+          <Link className="secondary-button" to="/productos/nuevo">Nuevo producto</Link>
           <button
             type="button"
             className="icon-button"
@@ -282,7 +236,7 @@ function ProductCatalog() {
 
         <div role="status">{activity?.confirmed ? 'Movimiento confirmado.' : null}</div>
         {pending && !activeAdjustment && (
-          <section ref={recoveryRef} tabIndex={-1} aria-label="Movimiento pendiente" className="form-card">
+          <section ref={recoveryRef} tabIndex={-1} aria-label="Movimiento pendiente" className="card pending-movement">
             <p role="status">
               {pending.phase === 'sending'
                 ? 'Confirmando movimiento…'
@@ -323,23 +277,19 @@ function ProductCatalog() {
         )}
 
         <section className="metrics-grid" aria-label="Resumen del inventario">
-          <article className="metric-card metric-primary">
-            <span className="metric-icon"><Boxes size={20} /></span>
+          <article className="metric-card">
             <div>
               <span>Total de productos</span>
               <strong>{!inventory.data ? '—' : products.length}</strong>
             </div>
-            <ArrowUpRight className="metric-arrow" size={18} />
           </article>
           <article className="metric-card">
-            <span className="metric-icon metric-success"><Boxes size={20} /></span>
             <div>
               <span>Existencias</span>
               <strong>{!inventory.data ? '—' : products.reduce((sum, product) => sum + product.stock_actual, 0)}</strong>
             </div>
           </article>
           <article className="metric-card">
-            <span className="metric-icon metric-warning"><AlertCircle size={20} /></span>
             <div>
               <span>Stock bajo</span>
               <strong>{!inventory.data ? '—' : products.filter((product) => product.stock_actual <= product.stock_minimo).length}</strong>
@@ -371,7 +321,6 @@ function ProductCatalog() {
           </div>
           {renderCatalog()}
         </section>
-      </div>
       {activeAdjustment && (
         <InventoryAdjustmentDialog
           product={adjustedProduct}
@@ -381,7 +330,7 @@ function ProductCatalog() {
           onClose={() => setAdjustment((current) => current === activeAdjustment ? null : current)}
         />
       )}
-    </main>
+    </div>
   );
 }
 

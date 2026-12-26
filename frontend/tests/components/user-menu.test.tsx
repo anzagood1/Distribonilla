@@ -12,17 +12,20 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate }))
 beforeEach(() => vi.resetAllMocks())
 afterEach(cleanup)
 
+const toggle = () => screen.getByRole('button', { name: 'Cuenta' })
+
 async function signOut() {
   render(<UserMenu />)
-  fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de usuario' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cuenta' }))
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
   await act(async () => {
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   })
 }
 
 async function expectRetryableError() {
   expect((await screen.findByRole('alert')).textContent).toBe('No fue posible cerrar sesión. Intenta nuevamente.')
-  expect((screen.getByRole('menuitem', { name: 'Cerrar sesión' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Cerrar sesión' }) as HTMLButtonElement).disabled).toBe(false)
   expect(document.body.textContent).not.toContain('INTERNAL_FIXTURE')
 }
 
@@ -31,7 +34,7 @@ it('goes to the login page and closes the menu after signing out', async () => {
   await signOut()
 
   expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('/login', { replace: true })
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  await waitFor(() => expect(toggle().getAttribute('aria-expanded')).toBe('false'))
 })
 
 it('stays on the page and reports a sign-out that returned an error', async () => {
@@ -50,7 +53,7 @@ it('restores the button after a rejected sign-out and clears the error on retry'
   expect(mocks.navigate).not.toHaveBeenCalled()
 
   await act(async () => {
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(mocks.navigate).toHaveBeenCalledTimes(1)
@@ -62,4 +65,21 @@ it('handles a rejected navigation promise', async () => {
   await signOut()
 
   await expectRetryableError()
+})
+
+it('closes the account with Escape, returning the focus, or with a click outside', () => {
+  render(<UserMenu />)
+  fireEvent.click(toggle())
+  screen.getByRole('button', { name: 'Cerrar sesión' }).focus()
+  fireEvent.keyDown(document, { key: 'a' })
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(toggle())
+
+  fireEvent.click(toggle())
+  fireEvent.mouseDown(screen.getByText('user@example.com'))
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  fireEvent.mouseDown(document.body)
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
 })

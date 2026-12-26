@@ -1,71 +1,71 @@
-import { useEffect, useRef, useState } from 'react'
-import { LogOut } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/useAuth'
+import { useEffect, useRef, useState } from 'react';
+import { LogOut, UserRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/useAuth';
 
-const LOGOUT_ERROR = 'No fue posible cerrar sesión. Intenta nuevamente.'
+const LOGOUT_ERROR = 'No fue posible cerrar sesión. Intenta nuevamente.';
 
+/** On a wide screen, a button to sign out. On a phone, the account opens and shows it. */
 export function UserMenu() {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const closeMenu = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', closeMenu)
-    return () => document.removeEventListener('mousedown', closeMenu)
-  }, [])
+    if (!open) return;
+    const closeOutside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener('mousedown', closeOutside);
+    document.addEventListener('keydown', closeWithEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOutside);
+      document.removeEventListener('keydown', closeWithEscape);
+    };
+  }, [open]);
 
-  if (!user) return null
-
-  const name = typeof user.user_metadata?.full_name === 'string'
-    ? user.user_metadata.full_name
-    : typeof user.user_metadata?.name === 'string'
-      ? user.user_metadata.name
-      : null
-  const email = user.email ?? ''
-  const initial = (name || email).trim().charAt(0).toUpperCase() || 'U'
+  if (!user) return null;
 
   const handleLogout = async () => {
-    setError(null)
-    setSigningOut(true)
+    setError(null);
+    setSigningOut(true);
     try {
-      const result = await logout()
+      const result = await logout();
       if (result.error) {
-        setError(LOGOUT_ERROR)
-        return
+        setError(LOGOUT_ERROR);
+        return;
       }
-      await navigate('/login', { replace: true })
-      setOpen(false)
+      await navigate('/login', { replace: true });
+      setOpen(false);
     } catch {
-      setError(LOGOUT_ERROR)
+      setError(LOGOUT_ERROR);
     } finally {
-      setSigningOut(false)
+      setSigningOut(false);
     }
-  }
+  };
 
   return (
-    <div className="user-menu" ref={menuRef}>
-      <button type="button" className="avatar-button" aria-label="Abrir menú de usuario"
-        aria-expanded={open} onClick={() => setOpen((value) => !value)}>{initial}</button>
-      {open && (
-        <div className="user-popover" role="menu">
-          <div className="user-details">
-            <div className="popover-avatar" aria-hidden="true">{initial}</div>
-            <div className="user-text">{name && <strong>{name}</strong>}<span>{email}</span></div>
-          </div>
-          {error && <div className="auth-error" role="alert">{error}</div>}
-          <button type="button" className="logout-button" role="menuitem"
-            onClick={handleLogout} disabled={signingOut}>
-            <LogOut size={18} />{signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-          </button>
-        </div>
-      )}
+    <div className="account" ref={menuRef}>
+      <button type="button" className="account-toggle" aria-label="Cuenta" aria-expanded={open}
+        aria-controls="account-panel" ref={toggleRef} onClick={() => setOpen((value) => !value)}>
+        <UserRound size={24} aria-hidden="true" />
+      </button>
+      <div id="account-panel" className={open ? 'account-panel account-open' : 'account-panel'}>
+        <span className="account-email">{user.email}</span>
+        <button type="button" className="account-logout" onClick={handleLogout} disabled={signingOut}>
+          <LogOut size={20} aria-hidden="true" />{signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+        </button>
+      </div>
+      {error && <div className="account-error" role="alert">{error}</div>}
     </div>
-  )
+  );
 }

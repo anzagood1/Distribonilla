@@ -1,18 +1,35 @@
 import { useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import logo from '../assets/logo.svg'
 import { useAuth } from '../auth/useAuth'
+import { Field } from '../components/Field'
+import { usePage } from '../hooks/usePage'
+import { useServerWake } from '../services/serverWake'
 import { getLoginErrorMessage } from '../utils/loginErrors'
 import { validateLogin, type LoginValidationResult } from '../utils/loginValidation'
+import { returnPath } from '../utils/returnPath'
+
+const waitMessages = {
+  waking: 'El servidor está despertando. Puede tardar cerca de un minuto.',
+  offline: 'No tienes internet. Revisa tu conexión.',
+  ready: 'El servidor ya está listo. Presiona Ingresar.',
+}
 
 export function LoginPage() {
   const { login, configurationError } = useAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const heading = usePage('Iniciar sesión')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Sign-ins without an answer, and whether the last one was so.
+  const [unanswered, setUnanswered] = useState(0)
+  const [lost, setLost] = useState(false)
+  const wait = useServerWake(unanswered, submitting)
   const [fieldErrors, setFieldErrors] = useState<LoginValidationResult['errors']>({})
   const mounted = useRef(false)
 
@@ -25,25 +42,35 @@ export function LoginPage() {
     event.preventDefault()
     setError(null)
 
-    const emailInput = event.currentTarget.elements.namedItem('email')
+    const { elements } = event.currentTarget
+    const emailInput = elements.namedItem('email')
     const validated = validateLogin({ email, password }, {
       locale: 'es',
       emailValidity: emailInput instanceof HTMLInputElement ? emailInput.validity : undefined,
     })
     setFieldErrors(validated.errors)
-    if (validated.errors.email || validated.errors.password) return
+    const invalid = validated.errors.email ? emailInput : validated.errors.password && elements.namedItem('password')
+    if (invalid) {
+      if (invalid instanceof HTMLElement) invalid.focus()
+      return
+    }
 
     setSubmitting(true)
+    setLost(false)
     try {
       const result = await login(validated.email, validated.password)
       if (!mounted.current) return
 
       if (result.error) {
         setError(result.error)
+        if (result.unanswered) {
+          setLost(true)
+          setUnanswered((count) => count + 1)
+        }
         return
       }
 
-      await navigate('/home', { replace: true })
+      await navigate(returnPath(state), { replace: true })
     } catch {
       if (mounted.current) setError(getLoginErrorMessage('unexpected', 'es'))
     } finally {
@@ -51,68 +78,64 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <main className="login-page">
-      <section className="login-card" aria-labelledby="login-title">
-        <div className="brand-mark"><span className="brand-icon">D</span><span>Distribonilla</span></div>
-        <header className="login-header">
-          <h1 id="login-title">Iniciar sesión</h1>
-          <p>Accede a tu cuenta para continuar</p>
-        </header>
+  // One message at a time. What the server answered comes first, then the wait, then the lost connection.
+  const answered = error !== null && !lost
+  const notice = wait === null || answered || (wait === 'ready' && !lost) ? null : waitMessages[wait]
 
+  return (
+    <div className="login-page">
+      <div className="login-brand" aria-hidden="true"><img src={logo} alt="" /></div>
+      <main className="login-main">
         <form className="login-form" onSubmit={handleSubmit} noValidate>
+          <header>
+            <h1 ref={heading} tabIndex={-1}>Iniciar sesión</h1>
+            <p>Entra a DistriBonilla con tu correo.</p>
+          </header>
           {configurationError && (
-            <div className="auth-error" role="alert">{configurationError}</div>
+            <div className="form-error" role="alert">{configurationError}</div>
           )}
 
-          <div className="field-group">
-            <label htmlFor="email">Correo electrónico</label>
-            <input id="email" name="email" type="email" autoComplete="email" value={email}
-              onChange={(event) => {
-                setEmail(event.target.value)
-                setFieldErrors((current) => ({ ...current, email: undefined }))
-                setError(null)
-              }}
-              placeholder="nombre@ejemplo.com" required disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? 'login-email-error' : undefined} />
-            {fieldErrors.email && (
-              <div className="auth-error" id="login-email-error" role="alert">{fieldErrors.email}</div>
-            )}
-          </div>
-
-          <div className="field-group">
-            <label htmlFor="password">Contraseña</label>
-            <div className="password-field">
-              <input id="password" name="password" type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password" value={password}
+          <Field id="login-email" label="Correo electrónico" error={fieldErrors.email}>
+            {(control) => (
+              <input {...control} name="email" type="email" autoComplete="email" value={email}
                 onChange={(event) => {
-                  setPassword(event.target.value)
-                  setFieldErrors((current) => ({ ...current, password: undefined }))
+                  setEmail(event.target.value)
+                  setFieldErrors((current) => ({ ...current, email: undefined }))
                   setError(null)
                 }}
-                placeholder="Ingresa tu contraseña" required disabled={submitting}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'login-password-error' : undefined} />
-              <button type="button" className="password-toggle"
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}
-                disabled={submitting}>
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
-            </div>
-            {fieldErrors.password && (
-              <div className="auth-error" id="login-password-error" role="alert">{fieldErrors.password}</div>
+                placeholder="nombre@ejemplo.com" required disabled={submitting} />
             )}
-          </div>
+          </Field>
 
-          {error && <div className="auth-error" role="alert">{error}</div>}
+          <Field id="login-password" label="Contraseña" error={fieldErrors.password}>
+            {(control) => (
+              <div className="password-field">
+                <input {...control} name="password" type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password" value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value)
+                    setFieldErrors((current) => ({ ...current, password: undefined }))
+                    setError(null)
+                  }}
+                  placeholder="Ingresa tu contraseña" required disabled={submitting} />
+                <button type="button" className="password-toggle"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  disabled={submitting}>
+                  {showPassword ? <EyeOff size={22} aria-hidden="true" /> : <Eye size={22} aria-hidden="true" />}
+                </button>
+              </div>
+            )}
+          </Field>
 
-          <button type="submit" className="primary-button" disabled={submitting}>
-            {submitting ? <><LoaderCircle className="spin" size={18} />Iniciando sesión...</> : 'Iniciar sesión'}
+          {error && !notice && <div className="form-error" role="alert">{error}</div>}
+
+          <button type="submit" className="primary-button login-submit" disabled={submitting}>
+            {submitting ? <><LoaderCircle className="spin" size={20} aria-hidden="true" />Ingresando...</> : 'Ingresar'}
           </button>
+          <p className="login-wait" aria-live="polite">{notice}</p>
         </form>
-      </section>
-    </main>
+      </main>
+    </div>
   )
 }

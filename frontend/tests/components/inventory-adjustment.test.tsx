@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
 import ProductCatalog from '../../src/pages/ProductCatalog';
@@ -16,7 +17,8 @@ vi.mock('../../src/services/productService', () => ({
   registerInventoryExit: mocks.registerInventoryExit,
 }));
 
-vi.mock('react-router-dom', () => ({
+vi.mock('react-router-dom', async (original) => ({
+  ...await original<typeof import('react-router-dom')>(),
   useNavigate: () => mocks.navigate,
 }));
 
@@ -60,7 +62,7 @@ function catalog(actor = 'fixture-' + fixture, generation = 1) {
       loading: false, configurationError: null,
       login: async () => ({ error: null }), logout: async () => ({ error: null }),
     }}>
-      <ProductCatalog />
+      <MemoryRouter><ProductCatalog /></MemoryRouter>
     </AuthContext.Provider>
   );
 }

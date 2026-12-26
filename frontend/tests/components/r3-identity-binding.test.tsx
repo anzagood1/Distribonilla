@@ -68,13 +68,18 @@ function page(view: 'catalog' | 'kardex', active: Session | null) {
 }
 
 beforeEach(() => {
+  // The website itself answers: there is internet.
+  vi.stubGlobal('fetch', async () => new Response());
   sent.length = 0;
   status = 200;
   barrier = undefined;
   catalog = undefined;
   getSession.mockReset().mockResolvedValue(result(a));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
   const paths = view === 'catalog' ? [base] : [base, base + '8/movements'];

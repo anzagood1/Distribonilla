@@ -1,4 +1,5 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
 import ProductCatalog from '../../src/pages/ProductCatalog';
@@ -20,7 +21,8 @@ vi.mock('../../src/services/productService', () => ({
   getProducts: mocks.getProducts,
 }));
 
-vi.mock('react-router-dom', () => ({
+vi.mock('react-router-dom', async (original) => ({
+  ...await original<typeof import('react-router-dom')>(),
   useNavigate: () => mocks.navigate,
 }));
 
@@ -53,7 +55,7 @@ it.each([
   async ({ stockActual, stockMinimo, expectedClass, expectedAlert }) => {
     mocks.getProducts.mockResolvedValue([product(stockActual, stockMinimo)]);
 
-    render(<AuthContext.Provider value={auth}><ProductCatalog /></AuthContext.Provider>);
+    render(<AuthContext.Provider value={auth}><MemoryRouter><ProductCatalog /></MemoryRouter></AuthContext.Provider>);
 
     const badge = await screen.findByText(`${stockActual} unidades`);
     expect(badge.classList.contains(expectedClass)).toBe(true);
