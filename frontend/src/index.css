@@ -643,6 +643,11 @@ button:disabled {
   color: var(--muted);
 }
 
+.login-form .session-ended {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .login-submit {
   font-size: var(--text-strong);
 }

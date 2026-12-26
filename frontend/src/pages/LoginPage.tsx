@@ -17,7 +17,7 @@ const waitMessages = {
 }
 
 export function LoginPage() {
-  const { login, configurationError } = useAuth()
+  const { login, configurationError, ended } = useAuth()
   const navigate = useNavigate()
   const { state } = useLocation()
   const heading = usePage('Iniciar sesión')
@@ -82,14 +82,19 @@ export function LoginPage() {
   const answered = error !== null && !lost
   const notice = wait === null || answered || (wait === 'ready' && !lost) ? null : waitMessages[wait]
 
+  // Without internet the session may still be good: the notice of the connection explains it.
+  const sessionEnded = ended && wait !== 'offline'
+
   return (
     <div className="login-page">
       <div className="login-brand" aria-hidden="true"><img src={logo} alt="" /></div>
       <main className="login-main">
         <form className="login-form" onSubmit={handleSubmit} noValidate>
           <header>
-            <h1 ref={heading} tabIndex={-1}>Iniciar sesión</h1>
-            <p>Entra a DistriBonilla con tu correo.</p>
+            <h1 ref={heading} tabIndex={-1} aria-describedby="login-reason">Iniciar sesión</h1>
+            <p id="login-reason" className={sessionEnded ? 'session-ended' : undefined}>
+              {sessionEnded ? 'Tu sesión terminó. Ingresa para continuar.' : 'Entra a DistriBonilla con tu correo.'}
+            </p>
           </header>
           {configurationError && (
             <div className="form-error" role="alert">{configurationError}</div>
