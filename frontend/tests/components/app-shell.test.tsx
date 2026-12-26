@@ -129,7 +129,7 @@ it('returns to the requested address, with its search, after signing in', async 
 });
 
 it.each([
-  'https://example.com/robo', '//example.com', String.raw`/\example.com`, 'javascript:alert(1)', 'productos', '/login', 8, null,
+  'https://example.com/robo', '//example.com', '//[', String.raw`/\example.com`, 'javascript:alert(1)', 'productos', '/login', 8, null,
 ])('goes to Inicio when the requested address is %j', async (from) => {
   mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
   const router = createMemoryRouter([{ path: '*', element: <App /> }], {
