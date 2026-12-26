@@ -232,6 +232,29 @@ it('logs in with exact credentials, establishes session and signs out', async ()
   await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(1))
 })
 
+it('opens Inicio from the main address, with a session and after signing in', async () => {
+  mocks.getSession.mockResolvedValueOnce({ data: { session }, error: null })
+  const page = renderApp('/')
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
+  page.unmount()
+
+  mocks.loginWithBackend.mockResolvedValue(loginResponse)
+  renderApp('/')
+  const button = await screen.findByRole('button', { name: 'Ingresar' })
+  fill('user@example.com', 'fixture')
+  fireEvent.click(button)
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
+})
+
+it('returns to another page when that is the one that was asked for', async () => {
+  mocks.loginWithBackend.mockResolvedValue(loginResponse)
+  renderApp('/productos/nuevo')
+  const button = await screen.findByRole('button', { name: 'Ingresar' })
+  fill('user@example.com', 'fixture')
+  fireEvent.click(button)
+  expect(await screen.findByRole('heading', { name: 'Nuevo producto' })).toBeTruthy()
+})
+
 it('signs in and returns to the requested page in a browser without URL.canParse', async () => {
   // iOS 16 and Chrome before 120.
   vi.stubGlobal('URL', class extends URL { static canParse = undefined as never })

@@ -29,7 +29,7 @@ function App() {
             </Route>
           </Route>
 
-          <Route path="/" element={<Navigate to="/productos" replace />} />
+          <Route path="/" element={<Navigate to="/home" replace />} />
         </Routes>
       </AuthProvider>
     </ErrorBoundary>
