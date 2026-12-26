@@ -68,8 +68,11 @@ def test_tc_apl_create_unregistered_user_returns_403(client, monkeypatch):
     assert response.status_code == 403
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_prod_api_03_update_size(client):
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         item_id = client.post(URL, json=PRODUCT).json()["id"]
 
@@ -95,8 +98,11 @@ def test_tc_apl02_put_without_token_returns_401(client):
     assert response.status_code == 401
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_tc_apl02_put_negative_price_by_authorized_user_returns_422(client):
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         item_id = client.post(URL, json=PRODUCT).json()["id"]
         response = client.put(
@@ -141,8 +147,11 @@ def test_tc_apl02_put_unregistered_user_returns_403(client, monkeypatch):
     assert item["precio_unitario"] == 24.99
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_prod_api_get_and_put_expose_low_stock_flag(client):
-    app.dependency_overrides[get_current_user] = lambda: Usuario(id=7, activo=True)
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=7, activo=True, rol_id=1
+    )
     try:
         item_id = client.post(URL, json=PRODUCT).json()["id"]
         response = client.put(

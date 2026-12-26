@@ -57,3 +57,12 @@ def opening_entry(db_session):
     db_session.execute(text(SQLITE_TRIGGER))
     db_session.add(Usuario(id=7, auth_user_id=uuid4(), activo=True))
     db_session.commit()
+
+
+@pytest.fixture
+def admin_role(db_session):
+    """Role 1 is Administrador. Only an administrator can edit a product."""
+    from app.models.inventory import Rol
+
+    db_session.add(Rol(id=1, nombre="Administrador"))
+    db_session.commit()

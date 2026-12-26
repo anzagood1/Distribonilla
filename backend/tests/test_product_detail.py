@@ -41,8 +41,8 @@ POSTGRES = pytest.mark.skipif(
 
 
 @pytest.fixture
-def signed_in(client, inventory, monkeypatch):  # noqa: F811
-    actor = Usuario(id=7, activo=True)
+def signed_in(client, inventory, admin_role, monkeypatch):  # noqa: F811
+    actor = Usuario(id=7, activo=True, rol_id=1)
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: actor)
     return client
 

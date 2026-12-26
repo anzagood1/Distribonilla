@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.endpoints import auth, inventory, inventory_exits
+from app.api.endpoints import auth, inventory, inventory_exits, users
 from app.core import readiness
 from app.core.config import settings
 from app.core.errors import UnexpectedErrors
@@ -73,4 +73,5 @@ app.include_router(inventory.router, prefix="/api/v1/inventory", tags=["Inventor
 app.include_router(
     inventory_exits.router, prefix="/api/v1/inventory", tags=["Inventory"]
 )
+app.include_router(users.router, prefix="/api/v1/users", tags=["Users"])
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

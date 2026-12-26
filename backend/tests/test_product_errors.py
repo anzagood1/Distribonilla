@@ -10,7 +10,7 @@ from test_inventory_exits_postgres import pg_api  # noqa: F401
 
 from app.api.dependencies import get_current_user, get_db
 from app.main import app
-from app.models.inventory import Usuario
+from app.models.inventory import Rol, Usuario
 from app.models.item import Categoria, Item
 
 ITEMS = "/api/v1/inventory/items/"
@@ -29,6 +29,10 @@ def api(request):
     _, factory = request.getfixturevalue("pg_api")
     with factory.begin() as session:
         session.execute(text("ALTER TABLE productos ALTER id RESTART WITH 1000"))
+        session.add(Rol(id=1, nombre="Administrador"))
+    app.dependency_overrides[get_current_user] = lambda: Usuario(
+        id=1, activo=True, rol_id=1
+    )
     with TestClient(app, headers={"Origin": ORIGIN}) as client:
         client.factory = factory
         yield client

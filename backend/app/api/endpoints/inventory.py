@@ -5,10 +5,16 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import CURRENT_USER_DEPENDENCY, get_current_user, get_db
+from app.api.dependencies import (
+    CURRENT_USER_DEPENDENCY,
+    get_current_user,
+    get_db,
+    require_admin,
+)
 from app.crud import crud_item
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
@@ -282,20 +288,33 @@ def read_item_movements(
     return query.all()
 
 
-@router.put("/items/{item_id}", response_model=ItemResponse)
+@router.put(
+    "/items/{item_id}",
+    response_model=ItemResponse,
+    dependencies=[Depends(require_admin)],
+)
 def update_item(
-    item_id: int,
-    item_update: ItemUpdate,
-    db: Session = Depends(get_db),
-    current_user: Usuario = Depends(get_current_user),
+    item_id: int, item_update: ItemUpdate, db: Annotated[Session, Depends(get_db)]
 ):
     """
-    Edita la información de un producto existente.
+    Edita la información de un producto existente. Solo para administradores.
+
+    Con `esperado`, responde 409 y el producto actual si ya no es el que se veía.
     """
-    db_item = crud_item.get_item(db, item_id=item_id)
+    db_item = crud_item.lock_item(db, item_id=item_id)
     if db_item is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Ítem no encontrado"
+        )
+
+    if crud_item.changed_by_another(db_item, item_update):
+        current = ItemResponse.model_validate(db_item)
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": "Otra persona cambió este producto",
+                "actual": current.model_dump(mode="json"),
+            },
         )
 
     return crud_item.update_item(db=db, db_item=db_item, item_update=item_update)

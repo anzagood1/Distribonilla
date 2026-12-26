@@ -164,10 +164,27 @@ def create_with_opening(
         raise
 
 
+def lock_item(db: Session, item_id: int):
+    """Nobody else changes the product until the transaction ends."""
+    return db.query(Item).filter(Item.id == item_id).with_for_update().first()
+
+
+def changed_by_another(db_item: Item, item_update: ItemUpdate) -> bool:
+    """Whether the product is no longer what the person saw, nor what is being sent."""
+    if item_update.esperado is None:
+        return False
+    sent = item_update.model_dump(exclude_unset=True, exclude={"esperado"})
+    seen = item_update.esperado.model_dump(exclude_unset=True)
+    # If it already has the new value, an earlier attempt was saved and its answer was lost.
+    return any(
+        getattr(db_item, field) not in (value, sent.get(field, value))
+        for field, value in seen.items()
+    )
+
+
 def update_item(db: Session, db_item: Item, item_update: ItemUpdate):
-    update_data = item_update.model_dump(
-        exclude_unset=True
-    )  # Solo actualiza lo que el usuario envió
+    # Solo actualiza lo que el usuario envió
+    update_data = item_update.model_dump(exclude_unset=True, exclude={"esperado"})
 
     for key, value in update_data.items():
         setattr(db_item, key, value)

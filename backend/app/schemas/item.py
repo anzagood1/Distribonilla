@@ -76,6 +76,21 @@ class ItemCreate(ItemBase):
         return data
 
 
+class ItemEsperado(BaseModel):
+    """Lo que la persona veía en pantalla. Solo se compara, nunca se guarda."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str | None = None
+    descripcion: str | None = None
+    precio_unitario: Decimal | None = None
+    talla: str | None = None
+    stock_actual: int | None = None
+    stock_minimo: int | None = None
+    aplica_iva: bool | None = None
+    activo: bool | None = None
+
+
 class ItemUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +103,7 @@ class ItemUpdate(BaseModel):
     stock_minimo: int | None = Field(None, ge=0, le=MAX_STOCK)
     aplica_iva: bool | None = None
     activo: bool | None = None
+    esperado: ItemEsperado | None = None
 
     _normalizar_talla = field_validator("talla")(_normalizar_talla)
     _sin_espacios = field_validator("codigo", "nombre")(_sin_espacios)

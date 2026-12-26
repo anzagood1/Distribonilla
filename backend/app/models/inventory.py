@@ -15,6 +15,15 @@ from sqlalchemy.orm import relationship
 from app.db.base import Base
 
 
+class Rol(Base):
+    """The role that usuarios.rol_id names, as es_admin() reads it in the database."""
+
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True)
+    nombre = Column(Text, nullable=False, unique=True)
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
 
