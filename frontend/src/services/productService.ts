@@ -6,6 +6,7 @@ import type {
   InventoryMovement,
   InventorySummary,
   Product,
+  ProductChange,
   ProductCreate,
 } from '../types/product';
 import { supabase } from '../utils/supabase';
@@ -61,6 +62,11 @@ export async function getProducts(
   return products;
 }
 
+/** The role decides what is shown. The permission is always of the server. */
+export async function getMe(read: InventoryRead): Promise<{ nombre: string | null; rol: string | null }> {
+  return (await api.get('/api/v1/users/me', await authorizeRead(read))).data;
+}
+
 export async function getSummary(read: InventoryRead): Promise<InventorySummary> {
   return (await api.get<InventorySummary>('/api/v1/inventory/summary', await authorizeRead(read))).data;
 }
@@ -97,6 +103,15 @@ export async function createProduct(product: ProductCreate, key: string, actor: 
   });
 
   return response.data;
+}
+
+/** Sending the same change again is safe: the server recognizes that it is already there. */
+export async function updateProduct(productId: number, change: ProductChange, actor: string): Promise<Product> {
+  const token = await tokenToWrite(actor);
+  if (!token) throw new AxiosError('Inventory session unavailable', SESSION_CHANGED);
+  return (await api.put<Product>(`/api/v1/inventory/items/${productId}`, change, {
+    headers: { Authorization: 'Bearer ' + token }, timeout: 30_000,
+  })).data;
 }
 
 export type InventoryDispatch = Readonly<{

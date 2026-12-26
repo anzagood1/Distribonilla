@@ -3,8 +3,9 @@ import { createActorStore } from './actorStore';
 
 type TextField = Exclude<keyof ProductCreate, 'aplica_iva'>;
 export type ProductErrors = Partial<Record<TextField, string>>;
-export type ProductDraft = Readonly<Record<TextField, string> & {
-  aplica_iva: boolean;
+/** What is written in the form. */
+export type ProductValues = Readonly<Record<TextField, string> & { aplica_iva: boolean }>;
+export type ProductDraft = Readonly<ProductValues & {
   /** The same for every attempt, so that the server never creates the product twice. */
   key: string;
   /** Moment of the first attempt that nobody has confirmed: it is on its way or its answer was lost. */
@@ -18,7 +19,23 @@ export const newProductDraft = (): ProductDraft => ({
 
 export const productDrafts = createActorStore<ProductDraft>();
 
-export const wholeNumberError = 'Usa un número entero igual o mayor que cero.';
+const wholeNumberError = 'Usa un número entero igual o mayor que cero.';
+
+const rejectedFields: Required<ProductErrors> = {
+  nombre: 'Usa un nombre de hasta 150 caracteres.',
+  descripcion: 'Usa una descripción más corta.',
+  precio_unitario: 'Escribe un precio mayor que cero, con hasta dos decimales.',
+  talla: 'Usa una talla de hasta 10 caracteres.',
+  stock_actual: wholeNumberError,
+  stock_minimo: wholeNumberError,
+};
+
+/** The fields that the server names in a 422, with their explanation. */
+export function rejectedIn(detail: unknown): ProductErrors | undefined {
+  const rejected: { loc?: unknown[] }[] = Array.isArray(detail) ? detail : [];
+  const fields = Object.entries(rejectedFields).filter(([field]) => rejected.some(({ loc }) => loc?.[1] === field));
+  return fields.length > 0 ? Object.fromEntries(fields) : undefined;
+}
 
 function priceError(price: string) {
   if (!price) return 'Ingresa el precio unitario.';
@@ -35,7 +52,7 @@ function nameError(name: string) {
 const stockError = (stock: string) => /^\d*$/.test(stock) ? undefined : wholeNumberError;
 const toNumber = (value: string) => Number(value.replace(',', '.'));
 
-export function validateProduct(draft: ProductDraft): ProductErrors {
+export function validateProduct(draft: ProductValues): ProductErrors {
   return {
     nombre: nameError(draft.nombre.trim()),
     precio_unitario: priceError(draft.precio_unitario.trim()),
@@ -44,7 +61,7 @@ export function validateProduct(draft: ProductDraft): ProductErrors {
   };
 }
 
-export function toProduct(draft: ProductDraft): ProductCreate {
+export function toProduct(draft: ProductValues): ProductCreate {
   return {
     nombre: draft.nombre.trim(),
     descripcion: draft.descripcion.trim() || null,

@@ -3,11 +3,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
 import { useInventoryMovement } from '../services/inventoryMovementIntent';
 import { movementDrafts, newMovementDraft, type MovementDraft } from '../services/movementDraft';
+import { newProductEdit, productEdits } from '../services/productEdit';
 import { getRecentMovements, type InventoryRead } from '../services/productService';
 import type { Product } from '../types/product';
 import { formatMoment, formatPrice } from '../utils/format';
 import { productCount, productState, productTitle } from '../utils/products';
+import { ActiveSwitch } from './ActiveSwitch';
 import { MovementForm } from './MovementForm';
+import { ProductEditor } from './ProductEditor';
 import { ReadNotice } from './ReadNotice';
 
 function stockNote({ activo, stock_actual, stock_minimo, stock_bajo }: Product) {
@@ -61,15 +64,25 @@ interface ProductPanelProps {
   /** The stock on screen is being read again. */
   readonly refreshing: boolean;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Only an administrator sees how to edit it. */
+  readonly editable: boolean;
+  readonly onChange: (product: Product) => void;
+  readonly onDiscardEdit: () => void;
 }
 
-export function ProductPanel({ actor, product, refreshing, headingRef }: ProductPanelProps) {
+export function ProductPanel({
+  actor, product, refreshing, headingRef, editable, onChange, onDiscardEdit,
+}: ProductPanelProps) {
   const activity = useInventoryMovement(actor);
   const { pending, confirmed, revision = 0 } = activity ?? {};
   const actorDraft = movementDrafts.use(actor);
   const draft = actorDraft?.productId === product.id ? actorDraft : undefined;
-  const openers = useRef<HTMLDivElement>(null);
-  const openType = useRef<MovementDraft['type']>(undefined);
+  const actorEdit = productEdits.use(actor);
+  // What was written is shown even if the role could not be read: the server decides.
+  const edit = actorEdit?.original.id === product.id ? actorEdit : undefined;
+  const [notice, setNotice] = useState('');
+  const form = edit ? 'editar' : draft?.type;
+  const openForm = useRef<string>(undefined);
   const state = productState(product);
   const blocked = blockedReason(product, Boolean(pending));
   // CreateProduct leaves here who has just been born.
@@ -79,44 +92,62 @@ export function ProductPanel({ actor, product, refreshing, headingRef }: Product
   // When the form closes, the focus returns to the button that opened it.
   // A passive effect could run after the next click.
   useLayoutEffect(() => {
-    const closed = draft ? undefined : openType.current;
-    openType.current = draft?.type;
+    const panel = headingRef.current?.closest('section');
+    const closed = form ? undefined : openForm.current;
+    openForm.current = form;
     if (closed && document.activeElement === document.body) {
-      openers.current?.querySelector<HTMLButtonElement>(`[name="${closed}"]`)?.focus();
+      panel?.querySelector<HTMLButtonElement>(`button[name="${closed}"]`)?.focus();
     }
     // A disabled button cannot keep the focus: without units, or while the new stock arrives.
     const { activeElement } = document;
-    const lost = closed ? activeElement === document.body : openers.current?.contains(activeElement) && activeElement?.matches(':disabled');
+    const lost = closed ? activeElement === document.body : !form && panel?.contains(activeElement) && activeElement?.matches(':disabled');
     if (lost) headingRef.current?.focus();
   });
 
-  const open = (type: MovementDraft['type']) => movementDrafts.set(actor, newMovementDraft(product.id, type));
+  const open = (type: MovementDraft['type']) => {
+    setNotice('');
+    movementDrafts.set(actor, newMovementDraft(product.id, type));
+  };
+  const saveEdit = (changed?: Product) => {
+    if (changed) onChange(changed);
+    setNotice(changed ? 'Cambios guardados.' : 'No había cambios que guardar.');
+  };
 
   return (
     <>
-      {/* Editar goes beside the name when the API can change a product. */}
       <header>
         <h2 ref={headingRef} tabIndex={-1} aria-describedby={created ? 'product-notice' : undefined}>{productTitle(product)}</h2>
         <p className="muted">{product.codigo}, {formatPrice(product.precio_unitario)}</p>
-        {product.descripcion && <p className="product-description">{product.descripcion}</p>}
+        {!edit && product.descripcion && <p className="product-description">{product.descripcion}</p>}
+        {editable && !form && (
+          <button type="button" name="editar" className="secondary-button" onClick={() => {
+            setNotice('');
+            productEdits.set(actor, newProductEdit(product));
+          }}>
+            Editar
+          </button>
+        )}
       </header>
-      <div className="stock-summary" style={{ '--digits': String(product.stock_actual).length } as CSSProperties}>
+      {!edit && <div className="stock-summary" style={{ '--digits': String(product.stock_actual).length } as CSSProperties}>
         <span className="stock-number">{product.stock_actual}</span>
         <p>
           <strong>{product.stock_actual === 1 ? 'unidad' : 'unidades'} en bodega</strong>
           <span className={state.className}>{state.label}.{stockNote(product)}</span>
         </p>
-      </div>
+      </div>}
       <p id="product-notice" role="status" className="saved-movement">
-        {created && !saved && `Producto creado con el código ${product.codigo}.`}
-        {saved && `${saved.type === 'entrada' ? 'Entrada' : 'Salida'} guardada.${refreshing ? '' : ` ${productTitle(product)} tiene ahora ${productCount(product.stock_actual)}.`}`}
+        {notice}
+        {!notice && !edit && created && !saved && `Producto creado con el código ${product.codigo}.`}
+        {!notice && !edit && saved && `${saved.type === 'entrada' ? 'Entrada' : 'Salida'} guardada.${refreshing ? '' : ` ${productTitle(product)} tiene ahora ${productCount(product.stock_actual)}.`}`}
       </p>
-      {draft && !(pending && pending.phase !== 'sending') ? (
+      {edit ? (
+        <ProductEditor actor={actor} edit={edit} onSaved={saveEdit} onDiscard={onDiscardEdit} />
+      ) : draft && !(pending && pending.phase !== 'sending') ? (
         <MovementForm key={draft.type} actor={actor} draft={draft} product={product} saving={Boolean(pending)} />
       ) : (
         <>
           <div>
-            <div className="movement-openers" ref={openers}>
+            <div className="movement-openers">
               <button type="button" name="entrada" className="primary-button"
                 disabled={!product.activo || Boolean(pending)} onClick={() => open('entrada')}>
                 Registrar entrada
@@ -129,6 +160,13 @@ export function ProductPanel({ actor, product, refreshing, headingRef }: Product
             {blocked && <p className="blocked-reason">{blocked}</p>}
           </div>
           <RecentMovements productId={product.id} revision={revision} />
+          {editable && (
+            <ActiveSwitch actor={actor} product={product} pending={pending?.payload.producto_id === product.id}
+              onChange={(changed, text) => {
+                onChange(changed);
+                setNotice(text);
+              }} />
+          )}
         </>
       )}
     </>

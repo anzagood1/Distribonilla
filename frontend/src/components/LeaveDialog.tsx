@@ -10,7 +10,7 @@ interface LeaveDialogProps {
   readonly onDiscard: (() => void) | undefined;
 }
 
-/** Asks before losing something that was written or sent. */
+/** Asks before losing something that was written or sent, or before deactivating a product. */
 export function LeaveDialog({ title, text, stay, onStay, discard, onDiscard }: LeaveDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);

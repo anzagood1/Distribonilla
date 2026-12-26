@@ -6,7 +6,7 @@ import { AuthContext } from '../../src/auth/AuthStore';
 import CreateProduct from '../../src/pages/CreateProduct';
 import { openWorkspace, product } from './workspace';
 
-const mocks = vi.hoisted(() => ({ createProduct: vi.fn(), getProducts: vi.fn(), getRecentMovements: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createProduct: vi.fn(), getMe: vi.fn(), getProducts: vi.fn(), getRecentMovements: vi.fn() }));
 vi.mock('../../src/services/productService', () => mocks);
 
 let actor = 0;

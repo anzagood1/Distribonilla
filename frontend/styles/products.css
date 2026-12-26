@@ -796,6 +796,62 @@ aside.catalog-card {
   min-height: var(--action);
 }
 
+.product-panel .product-form h3 {
+  font-size: var(--text-section);
+}
+
+.product-panel .product-form .primary-button {
+  flex: 1;
+}
+
+.product-panel .price-and-stock {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.product-panel .price-and-stock > :first-child {
+  grid-column: auto;
+}
+
+.product-panel [name="editar"] {
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
+/* Beside the name when there is room. */
+@container (min-width: 19rem) {
+  .product-panel header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product-panel header > * {
+    grid-column: 1;
+  }
+
+  .product-panel .product-description {
+    grid-column: 1 / -1;
+  }
+
+  .product-panel [name="editar"] {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: start;
+    margin: 0 0 0 var(--space-4);
+  }
+}
+
+.form-error ul {
+  margin-block: var(--space-1);
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.active-switch {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
 /* Header that the sales screen still brings with it. Inside the shell, the one of the shell is enough. */
 .catalog-header {
   display: flex;

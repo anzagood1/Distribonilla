@@ -2,27 +2,18 @@ import { isAxiosError } from 'axios';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { inventoryServiceUnavailable, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
-import { Field } from '../components/Field';
 import { LeaveDialog } from '../components/LeaveDialog';
+import { ProductFields } from '../components/ProductFields';
 import { useLeaveWarning } from '../hooks/useLeaveWarning';
 import { usePage } from '../hooks/usePage';
 import {
-  newProductDraft, productDrafts, toProduct, validateProduct, wholeNumberError, type ProductDraft, type ProductErrors,
+  newProductDraft, productDrafts, rejectedIn, toProduct, validateProduct, type ProductDraft, type ProductErrors, type ProductValues,
 } from '../services/productDraft';
 import { createProduct } from '../services/productService';
 import { SESSION_CHANGED } from '../services/serverWake';
 
 // The server forgets a key after 24 hours. Leave more time than the request may take.
 const KEY_WINDOW_MS = (24 * 60 - 1) * 60_000;
-
-const rejectedFields: Required<ProductErrors> = {
-  nombre: 'Usa un nombre de hasta 150 caracteres.',
-  descripcion: 'Usa una descripción más corta.',
-  precio_unitario: 'Escribe un precio mayor que cero, con hasta dos decimales.',
-  talla: 'Usa una talla de hasta 10 caracteres.',
-  stock_actual: wholeNumberError,
-  stock_minimo: wholeNumberError,
-};
 
 type Failure = {
   fields?: ProductErrors;
@@ -57,10 +48,8 @@ function explain(error: unknown, unconfirmed: boolean): Failure {
       : { message: 'El producto ya se había creado con los datos del primer envío. Búscalo en la lista antes de crear otro.', resolved: true, renewKey: true };
   }
   if (status === 422) {
-    const rejected: { loc?: unknown[] }[] = Array.isArray(data?.detail) ? data.detail : [];
-    const fields = Object.fromEntries(Object.entries(rejectedFields).filter(
-      ([field]) => rejected.some(({ loc }) => loc?.[1] === field)));
-    return Object.keys(fields).length > 0 ? { fields } : invalid;
+    const fields = rejectedIn(data?.detail);
+    return fields ? { fields } : invalid;
   }
   if (status === 503) {
     return {
@@ -96,9 +85,10 @@ function CreateProduct() {
   }, [failure]);
 
   const store = (value: ProductDraft | undefined) => { if (actor) productDrafts.set(actor, value); };
-  const change = (field: keyof ProductErrors, value: string) => {
-    store({ ...draft, [field]: value });
+  const change = (values: Partial<ProductValues>) => {
+    store({ ...draft, ...values });
     // What the server rejected was the previous value.
+    const [field] = Object.keys(values) as (keyof ProductErrors)[];
     if (failure?.fields?.[field]) setFailure({ fields: { ...failure.fields, [field]: undefined } });
   };
 
@@ -141,40 +131,12 @@ function CreateProduct() {
     }
   };
 
-  const input = (field: keyof ProductErrors, label: string, props: React.ComponentProps<'input'> = {}) => (
-    <Field id={field} label={label} error={errors[field]}>
-      {(control) => (
-        <input {...props} {...control} autoComplete="off" value={draft[field]} disabled={saving}
-          onChange={(event) => change(field, event.target.value)} />
-      )}
-    </Field>
-  );
-
   return (
     <div className="card form-card">
       <Link className="back-link" to="/productos">Volver a productos</Link>
       <h1 ref={heading} tabIndex={-1}>Nuevo producto</h1>
       <form ref={form} className="product-form" onSubmit={save} noValidate>
-        <div className="name-and-size">
-          {input('nombre', 'Nombre', { maxLength: 150, required: true })}
-          {input('talla', 'Talla (opcional)', { maxLength: 10, placeholder: 'Ej. M o 32' })}
-        </div>
-        <Field id="descripcion" label="Descripción (opcional)" error={errors.descripcion}>
-          {(control) => (
-            <textarea {...control} rows={3} maxLength={300} value={draft.descripcion} disabled={saving}
-              onChange={(event) => change('descripcion', event.target.value)} />
-          )}
-        </Field>
-        <div className="price-and-stock">
-          {input('precio_unitario', 'Precio', { inputMode: 'decimal', placeholder: '0.00', required: true })}
-          {input('stock_actual', 'Stock inicial', { inputMode: 'numeric', placeholder: '0' })}
-          {input('stock_minimo', 'Stock mínimo', { inputMode: 'numeric', placeholder: '0' })}
-        </div>
-        <label className="checkbox">
-          <input type="checkbox" checked={draft.aplica_iva} disabled={saving}
-            onChange={(event) => store({ ...draft, aplica_iva: event.target.checked })} />
-          Aplica IVA
-        </label>
+        <ProductFields values={draft} errors={errors} saving={saving} onChange={change} />
         {failure?.message && <p className="form-error" role="alert" tabIndex={-1}>{failure.message}</p>}
         <div className="actions">
           <button type="submit" className="primary-button" disabled={saving}>
