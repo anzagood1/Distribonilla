@@ -13,7 +13,7 @@ Sistema web de ventas e inventario para una tienda de ropa. El repositorio reún
 - **Python 3.11** (la versión de Render y de las pruebas).
 - **Node.js 24** (`frontend/.node-version`). El CI usa Node 22.
 - **Git**.
-- **Docker**, solo para las pruebas de PostgreSQL.
+- **Docker** ([Docker Desktop](https://www.docker.com/products/docker-desktop/) en Windows y Mac), para la base local y las pruebas de PostgreSQL.
 
 Los comandos son para PowerShell en Windows y parten de la raíz del repositorio.
 
@@ -28,7 +28,27 @@ npm ci
 cd ..
 ```
 
+## Levantar todo en tu PC
+
+**Para probar se usa siempre la base local, nunca la real.** No necesitas claves ni archivos `.env`.
+
+1. Haz la instalación de arriba, solo la primera vez.
+2. Abre Docker Desktop y espera a que termine de arrancar.
+3. Desde la raíz del repositorio:
+
+   ```powershell
+   cd backend
+   .venv\Scripts\python -m scripts.local_run
+   ```
+
+4. Cuando diga "Listo", abre <http://127.0.0.1:5173> y entra con uno de los dos accesos que muestra. La contraseña cambia cada vez.
+5. Para terminar, pulsa `Ctrl+C` en esa terminal. Se apaga todo y se borra la base, con lo que hayas creado en ella.
+
+La base tiene la misma estructura que la real y datos inventados. La primera vez descarga PostgreSQL, que queda guardado en Docker. Si guardas un cambio en `backend/app` o en `frontend/src`, se aplica solo. En Mac y Linux el comando es `.venv/bin/python -m scripts.local_run`.
+
 ## Variables de entorno
+
+Solo hacen falta para usar los servicios reales. Para probar, usa la sección anterior.
 
 Copia las plantillas y pide los valores al equipo. Los archivos `.env` no se suben a Git. Vite solo lee el `.env` que está en `frontend/`, no el de la raíz.
 
@@ -53,7 +73,9 @@ postgresql+psycopg2://USUARIO:CLAVE@SERVIDOR:PUERTO/BASE
 
 Las variables `VITE_` del frontend quedan visibles en el navegador: nunca pongas ahí claves privadas.
 
-## Ejecutar en local
+## Ejecutar con tus archivos `.env`
+
+Usa los servicios que digan tus `.env`: si apuntan a la base real, lo que guardes queda en ella.
 
 Backend, en una terminal (documentación de la API en <http://127.0.0.1:8000/docs>):
 
@@ -71,7 +93,9 @@ npm run dev
 
 ## Base de datos
 
-Las migraciones de `backend/alembic/versions` no crean `usuarios` ni `movimientos_inventario`, así que `alembic upgrade head` falla en una base vacía. No las ejecutes contra la base compartida sin acordarlo con el equipo.
+Las migraciones de `backend/alembic/versions` no crean `usuarios` ni `movimientos_inventario`, así que `alembic upgrade head` falla en una base vacía. Para tener una base completa, usa [la base local](#levantar-todo-en-tu-pc): carga `backend/scripts/local_structure.sql`, la estructura de la base real al 25 de diciembre de 2026, sin datos. Si una migración cambia la base real, actualiza también ese archivo.
+
+No ejecutes migraciones contra la base real sin acordarlo con el equipo. Alembic usa la dirección de `backend/.env`.
 
 ## Pruebas y revisiones
 
