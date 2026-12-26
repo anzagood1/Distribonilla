@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios';
 import { inventoryServiceUnavailable } from '../auth/useAuthorizedInventoryRead';
-import type { Product, ProductChange } from '../types/product';
+import type { Category, Product, ProductChange } from '../types/product';
 import { formatPrice } from '../utils/format';
 import { createActorStore } from './actorStore';
 import { rejectedIn, toProduct, validateProduct, type ProductErrors, type ProductValues } from './productDraft';
@@ -20,6 +20,7 @@ export const productEdits = createActorStore<ProductEdit>();
 
 const toValues = (product: Product): EditValues => ({
   nombre: product.nombre, talla: product.talla ?? '', descripcion: product.descripcion ?? '',
+  categoria_id: String(product.categoria_id ?? ''),
   precio_unitario: Number(product.precio_unitario).toFixed(2), stock_minimo: String(product.stock_minimo),
   aplica_iva: product.aplica_iva,
 });
@@ -40,17 +41,19 @@ export function validateEdit(edit: ProductEdit): ProductErrors {
 }
 
 /** Only what changed. */
-export function toChange(edit: ProductEdit): Partial<Omit<Product, 'id'>> {
-  const next = toProduct({ ...edit.values, stock_actual: '' });
+export function toChange(edit: ProductEdit, withCategory: boolean): Partial<Omit<Product, 'id'>> {
+  const next = toProduct({ ...edit.values, stock_actual: '' }, withCategory);
   // The server stores the size like this.
   const product = { ...next, talla: next.talla?.toUpperCase() ?? null };
-  return Object.fromEntries(touched(edit).filter((field) => product[field] !== edit.original[field])
+  return Object.fromEntries(touched(edit).filter((field) => field in product && product[field] !== edit.original[field])
     .map((field) => [field, product[field]]));
 }
 
 const seenFields = ['nombre', 'talla', 'descripcion', 'precio_unitario', 'stock_minimo', 'aplica_iva', 'activo'] as const;
-export const whatWasSeen = (product: Product): ProductChange['esperado'] =>
-  Object.fromEntries(seenFields.map((field) => [field, product[field]]));
+export const whatWasSeen = (product: Product, withCategory: boolean): ProductChange['esperado'] => ({
+  ...Object.fromEntries(seenFields.map((field) => [field, product[field]])),
+  ...(withCategory && { categoria_id: product.categoria_id }),
+});
 
 /** What the person did not touch takes the new values. What was written stays. */
 export function rebase(edit: ProductEdit, current: Product): ProductEdit {
@@ -59,11 +62,14 @@ export function rebase(edit: ProductEdit, current: Product): ProductEdit {
 }
 
 /** "Precio: $30.00" for each thing that is no longer as it was. */
-export function differences(before: Product, now: Product) {
+export function differences(before: Product, now: Product, categories: Category[]) {
+  const categoryOf = ({ categoria_id }: Product) =>
+    categoria_id === null ? 'ninguna' : categories.find(({ id }) => id === categoria_id)?.nombre ?? 'otra';
   const shown = (product: Product) => [
     `Nombre: ${product.nombre}`, `Talla: ${product.talla ?? 'ninguna'}`, `Descripción: ${product.descripcion ?? 'ninguna'}`,
     `Precio: ${formatPrice(product.precio_unitario)}`, `Stock mínimo: ${product.stock_minimo}`,
     `Aplica IVA: ${product.aplica_iva ? 'sí' : 'no'}`, `Estado: ${product.activo ? 'activo' : 'inactivo'}`,
+    ...(categories.length > 0 ? [`Categoría: ${categoryOf(product)}`] : []),
   ];
   const old = shown(before);
   return shown(now).filter((line, index) => line !== old[index]);

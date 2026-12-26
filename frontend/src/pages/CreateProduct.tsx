@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { inventoryServiceUnavailable, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
 import { LeaveDialog } from '../components/LeaveDialog';
 import { ProductFields } from '../components/ProductFields';
+import { useCategories } from '../hooks/useCategories';
 import { useLeaveWarning } from '../hooks/useLeaveWarning';
 import { usePage } from '../hooks/usePage';
 import {
@@ -67,6 +68,7 @@ function CreateProduct() {
   const navigate = useNavigate();
   const heading = usePage('Nuevo producto');
   const actor = useInventoryAuthorization()?.actor;
+  const categories = useCategories();
   const [empty] = useState(newProductDraft);
   const stored = productDrafts.use(actor);
   const draft = stored ?? empty;
@@ -113,7 +115,7 @@ function CreateProduct() {
     const unansweredSince = draft.unansweredSince ?? Date.now();
     store({ ...draft, unansweredSince });
     try {
-      const { id } = await createProduct(toProduct(draft), draft.key, actor);
+      const { id } = await createProduct(toProduct(draft, categories.length > 0), draft.key, actor);
       store(undefined);
       await navigate(`/productos/${id}`, { replace: true, state: { created: id } });
     } catch (error) {
@@ -136,7 +138,7 @@ function CreateProduct() {
       <Link className="back-link" to="/productos">Volver a productos</Link>
       <h1 ref={heading} tabIndex={-1}>Nuevo producto</h1>
       <form ref={form} className="product-form" onSubmit={save} noValidate>
-        <ProductFields values={draft} errors={errors} saving={saving} onChange={change} />
+        <ProductFields values={draft} categories={categories} errors={errors} saving={saving} onChange={change} />
         {failure?.message && <p className="form-error" role="alert" tabIndex={-1}>{failure.message}</p>}
         <div className="actions">
           <button type="submit" className="primary-button" disabled={saving}>

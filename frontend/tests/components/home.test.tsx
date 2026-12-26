@@ -11,7 +11,7 @@ import { startInventoryMovement } from '../../src/services/inventoryMovementInte
 import { product } from './workspace';
 
 const mocks = vi.hoisted(() => ({
-  getSummary: vi.fn(), getProducts: vi.fn(), getRecentMovements: vi.fn(), getMe: vi.fn(), registerInventoryEntry: vi.fn(),
+  getSummary: vi.fn(), getProducts: vi.fn(), getCategories: vi.fn(), getRecentMovements: vi.fn(), getMe: vi.fn(), registerInventoryEntry: vi.fn(),
 }));
 vi.mock('../../src/services/productService', () => mocks);
 

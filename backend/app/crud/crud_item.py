@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
-from app.models.item import Item
+from app.models.item import Categoria, Item
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
 from app.services.inventory_writes import flush_movement, is_receipt_collision
 
@@ -52,6 +52,10 @@ def get_item(db: Session, item_id: int):
 
 def get_items(db: Session, skip: int = 0, limit: int = 100):
     return db.query(Item).order_by(Item.id).offset(skip).limit(limit).all()
+
+
+def get_categories(db: Session):
+    return db.query(Categoria).order_by(Categoria.nombre).all()
 
 
 def get_low_stock_items(db: Session, skip: int = 0, limit: int = 100):

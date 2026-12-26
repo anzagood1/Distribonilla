@@ -6,7 +6,7 @@ import { AuthContext } from '../../src/auth/AuthStore';
 import CreateProduct from '../../src/pages/CreateProduct';
 import { openWorkspace, product } from './workspace';
 
-const mocks = vi.hoisted(() => ({ createProduct: vi.fn(), getMe: vi.fn(), getProducts: vi.fn(), getRecentMovements: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createProduct: vi.fn(), getCategories: vi.fn(), getMe: vi.fn(), getProducts: vi.fn(), getRecentMovements: vi.fn() }));
 vi.mock('../../src/services/productService', () => mocks);
 
 let actor = 0;
@@ -226,6 +226,83 @@ it('shows the rejection of the server in its field', async () => {
   write({ 'Talla (opcional)': 'M' });
   expect(field('Talla (opcional)').getAttribute('aria-invalid')).toBe('false');
   expect(field('Stock mínimo').getAttribute('aria-invalid')).toBe('true');
+});
+
+const categories = [{ id: 3, nombre: 'Escolar' }, { id: 1, nombre: 'Industrial' }];
+const categoryField = () => screen.findByLabelText<HTMLSelectElement>('Categoría (opcional)');
+const choose = async (value: string) => fireEvent.change(await categoryField(), { target: { value } });
+
+it('offers the categories, without one at first, and sends the chosen one', async () => {
+  mocks.getCategories.mockResolvedValue(categories);
+  mocks.createProduct.mockResolvedValue({ id: 8 });
+  const { router } = open();
+  expect([...(await categoryField()).options].map(({ text }) => text)).toEqual(['Sin categoría', 'Escolar', 'Industrial']);
+  expect((await categoryField()).value).toBe('');
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  await choose('3');
+  submit();
+  await screen.findByText('Otra página');
+  await act(() => router.navigate('/productos/nuevo'));
+  write({ Nombre: 'Gorra', Precio: '5' });
+  submit();
+  await waitFor(() => expect(mocks.createProduct).toHaveBeenCalledTimes(2));
+  expect(mocks.createProduct.mock.calls.map(([sent]) => sent.categoria_id)).toEqual([3, null]);
+});
+
+it.each([
+  ['is empty', async () => []],
+  ['fails', async () => { throw answer(500); }],
+])('creates as before when the list of categories %s', async (_, read) => {
+  mocks.getCategories.mockImplementation(read);
+  mocks.createProduct.mockResolvedValue({ id: 8 });
+  open();
+  await act(async () => {});
+  expect(mocks.getCategories).toHaveBeenCalled();
+  expect(screen.queryByText(/categor/i)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  submit();
+  await screen.findByText('Otra página');
+  expect(mocks.createProduct.mock.calls[0][0]).not.toHaveProperty('categoria_id');
+});
+
+it('keeps the category after a lost answer and only for who chose it, also if the list fails later', async () => {
+  mocks.getCategories.mockResolvedValue(categories);
+  mocks.createProduct.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK')).mockResolvedValueOnce({ id: 8 });
+  const first = open();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  await choose('3');
+  submit();
+  await screen.findByRole('button', { name: 'Reintentar' });
+  first.unmount();
+  const other = open('other-' + actor);
+  expect((await categoryField()).value).toBe('');
+  other.unmount();
+
+  mocks.getCategories.mockRejectedValue(answer(500));
+  open();
+  await act(async () => {});
+  expect((await categoryField()).value).toBe('3');
+  submit('Reintentar');
+  await screen.findByText('Otra página');
+  const [sent, again] = mocks.createProduct.mock.calls;
+  expect(again).toEqual(sent);
+});
+
+it('explains in its field that the category no longer exists and keeps what was written', async () => {
+  mocks.getCategories.mockResolvedValue(categories);
+  mocks.createProduct.mockRejectedValue(answer(422, [{ type: 'value_error', loc: ['body', 'categoria_id'], msg: 'PRIVATE_FIXTURE' }]));
+  open();
+  write({ Nombre: 'Camiseta', Precio: '20' });
+  await choose('3');
+  submit();
+  const message = 'Esta categoría ya no existe. Elige otra o déjalo sin categoría.';
+  expect((await screen.findByRole('alert')).textContent).toBe(message);
+  await waitFor(async () => expect(document.activeElement).toBe(await categoryField()));
+  expect((await categoryField()).getAttribute('aria-invalid')).toBe('true');
+  expect([field('Nombre').value, field('Precio').value]).toEqual(['Camiseta', '20']);
+  await choose('');
+  expect(screen.queryByText(message)).toBeNull();
 });
 
 it.each([

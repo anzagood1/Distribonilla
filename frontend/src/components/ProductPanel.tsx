@@ -5,7 +5,7 @@ import { useInventoryMovement } from '../services/inventoryMovementIntent';
 import { movementDrafts, newMovementDraft, type MovementDraft } from '../services/movementDraft';
 import { newProductEdit, productEdits } from '../services/productEdit';
 import { getRecentMovements, type InventoryRead } from '../services/productService';
-import type { Product } from '../types/product';
+import type { Category, Product } from '../types/product';
 import { formatMoment, formatPrice } from '../utils/format';
 import { productCount, productState, productTitle } from '../utils/products';
 import { ActiveSwitch } from './ActiveSwitch';
@@ -66,12 +66,13 @@ interface ProductPanelProps {
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   /** Only an administrator sees how to edit it. */
   readonly editable: boolean;
+  readonly categories: Category[];
   readonly onChange: (product: Product) => void;
   readonly onDiscardEdit: () => void;
 }
 
 export function ProductPanel({
-  actor, product, refreshing, headingRef, editable, onChange, onDiscardEdit,
+  actor, product, refreshing, headingRef, editable, categories, onChange, onDiscardEdit,
 }: ProductPanelProps) {
   const activity = useInventoryMovement(actor);
   const { pending, confirmed, revision = 0 } = activity ?? {};
@@ -84,6 +85,7 @@ export function ProductPanel({
   const form = edit ? 'editar' : draft?.type;
   const openForm = useRef<string>(undefined);
   const state = productState(product);
+  const category = categories.find(({ id }) => id === product.categoria_id);
   const blocked = blockedReason(product, Boolean(pending));
   // CreateProduct leaves here who has just been born.
   const created = (useLocation().state as { created?: number } | null)?.created === product.id;
@@ -118,6 +120,7 @@ export function ProductPanel({
       <header>
         <h2 ref={headingRef} tabIndex={-1} aria-describedby={created ? 'product-notice' : undefined}>{productTitle(product)}</h2>
         <p className="muted">{product.codigo}, {formatPrice(product.precio_unitario)}</p>
+        {!edit && category && <p className="muted">Categoría: {category.nombre}</p>}
         {!edit && product.descripcion && <p className="product-description">{product.descripcion}</p>}
         {editable && !form && (
           <button type="button" name="editar" className="secondary-button" onClick={() => {
@@ -141,7 +144,7 @@ export function ProductPanel({
         {!notice && !edit && saved && `${saved.type === 'entrada' ? 'Entrada' : 'Salida'} guardada.${refreshing ? '' : ` ${productTitle(product)} tiene ahora ${productCount(product.stock_actual)}.`}`}
       </p>
       {edit ? (
-        <ProductEditor actor={actor} edit={edit} onSaved={saveEdit} onDiscard={onDiscardEdit} />
+        <ProductEditor actor={actor} edit={edit} categories={categories} onSaved={saveEdit} onDiscard={onDiscardEdit} />
       ) : draft && !(pending && pending.phase !== 'sending') ? (
         <MovementForm key={draft.type} actor={actor} draft={draft} product={product} saving={Boolean(pending)} />
       ) : (

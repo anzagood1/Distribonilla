@@ -14,9 +14,15 @@ export interface Product {
   aplica_iva: boolean;
 }
 
+export interface Category {
+  id: number;
+  nombre: string;
+}
+
 export interface ProductCreate {
   nombre: string;
   descripcion?: string | null;
+  categoria_id?: number | null;
   precio_unitario: number;
   talla?: string | null;
   stock_actual: number;

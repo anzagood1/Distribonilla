@@ -24,7 +24,9 @@ vi.mock('../../src/services/serverWake', () => ({
   useServerWake: () => null,
   retryWhileAsleep: (read: () => unknown) => read(),
 }));
-vi.mock('../../src/services/productService', () => ({ getProducts: mocks.getProducts, getSummary: mocks.getSummary }));
+vi.mock('../../src/services/productService', () => ({
+  getProducts: mocks.getProducts, getSummary: mocks.getSummary, getCategories: async () => [],
+}));
 
 const session = {
   access_token: 'fixture-access', refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
