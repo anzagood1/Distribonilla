@@ -55,11 +55,16 @@ def get_items(db: Session, skip: int = 0, limit: int = 100):
 
 
 def get_low_stock_items(db: Session, skip: int = 0, limit: int = 100):
-    """GRUPO5-12: productos activos con stock_actual <= stock_minimo."""
+    """GRUPO5-12: productos activos con stock_actual <= stock_minimo, primero los agotados."""
     return (
         db.query(Item)
         .filter(Item.activo.is_(True), Item.stock_actual <= Item.stock_minimo)
-        .order_by(Item.stock_actual - Item.stock_minimo, Item.nombre, Item.id)
+        .order_by(
+            Item.stock_actual > 0,
+            Item.stock_actual - Item.stock_minimo,
+            Item.nombre,
+            Item.id,
+        )
         .offset(skip)
         .limit(limit)
         .all()

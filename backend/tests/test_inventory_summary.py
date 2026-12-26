@@ -122,8 +122,8 @@ def test_figures_match_the_filters_of_the_products_page(api):
         len(out),
         len(listed) - len(active),
     ]
-    # Low stock and out of stock, the most critical first.
-    assert [item["id"] for item in body["por_reponer"]] == [4, 3, 2, 5]
+    # Out of stock first, also without a minimum. Then low stock, the furthest from its minimum first.
+    assert [item["id"] for item in body["por_reponer"]] == [4, 5, 3, 2]
 
 
 def test_at_most_five_products_to_restock(api):
@@ -132,6 +132,21 @@ def test_at_most_five_products_to_restock(api):
     body = client.get(SUMMARY).json()
     assert body["agotados"] == 7
     assert [item["id"] for item in body["por_reponer"]] == [7, 6, 5, 4, 3]
+
+
+def test_out_of_stock_goes_first_even_when_more_is_missing_of_others(api):
+    client, store = api
+    store(
+        # They miss more units than any product without stock.
+        *(product(id, 85, 100 + id) for id in range(1, 6)),
+        product(6, 0, 3, nombre="Zapato"),
+        product(7, 0, 0),
+        product(8, 0, 3, nombre="Gorra"),
+        product(9, 0, 3, nombre="Gorra"),
+    )
+    body = client.get(SUMMARY).json()
+    # The same shortage goes by name, and the same name by id.
+    assert [item["id"] for item in body["por_reponer"]] == [8, 9, 6, 7, 5]
 
 
 def test_the_five_newest_movements_say_product_and_person(api):
