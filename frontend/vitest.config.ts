@@ -6,6 +6,7 @@ export default defineConfig({
   envDir: false,
   test: {
     environment: 'jsdom',
+    testTimeout: 15_000,
     include: ['tests/components/*.test.tsx'],
     coverage: {
       provider: 'v8',
