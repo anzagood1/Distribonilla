@@ -82,19 +82,19 @@ it('has one main region that the first link of the page skips to', async () => {
 it('names every page in the tab and moves the focus to the heading only after navigating', async () => {
   open('/home');
   await screen.findByRole('heading', { level: 1 });
-  expect(document.title).toBe('Inicio | DistriBonilla');
+  await waitFor(() => expect(document.title).toBe('Inicio | DistriBonilla'));
   expect(document.activeElement).toBe(document.body);
 
   fireEvent.click(screen.getByRole('link', { name: 'Productos' }));
   const heading = await screen.findByRole('heading', { level: 1, name: 'Productos' });
-  expect(document.title).toBe('Productos | DistriBonilla');
+  await waitFor(() => expect(document.title).toBe('Productos | DistriBonilla'));
   await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
 it('explains an unknown address and offers a way out', async () => {
   open('/no-existe');
   expect(await screen.findByRole('heading', { level: 1, name: 'Esta página no existe' })).toBeTruthy();
-  expect(document.title).toBe('Página no encontrada | DistriBonilla');
+  await waitFor(() => expect(document.title).toBe('Página no encontrada | DistriBonilla'));
   fireEvent.click(screen.getByRole('link', { name: 'Ir a Productos' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'Productos' })).toBeTruthy();
 });
