@@ -14,7 +14,7 @@ from test_sale_stock import SQLITE_TRIGGER
 from app.api.dependencies import get_current_user
 from app.main import app
 from app.models.inventory import MovimientoInventario, Rol, Usuario
-from app.models.item import Item
+from app.models.item import Categoria, Item
 
 ITEMS = "/api/v1/inventory/items/"
 ITEM = ITEMS + "1"
@@ -186,6 +186,35 @@ def test_a_movement_does_not_prevent_editing_the_data(api):
     entry = {"producto_id": 1, "cantidad": 2, "motivo": "Compra"}
     api.post("/api/v1/inventory/entries", json=entry)
     assert api.put(ITEM, json={"talla": "L", "esperado": SEEN}).status_code == 200
+
+
+def test_the_category_that_was_on_screen_counts(api, store):
+    store.add_all([Categoria(id=3, nombre="Escolar"), Categoria(id=4, nombre="Médica")])
+    store.commit()
+    seen = {**SEEN, "categoria_id": None}
+    mine = {"categoria_id": 3, "esperado": seen}
+    assert api.put(ITEM, json=mine).json()["categoria_id"] == 3
+    # The answer was lost: it is the same change.
+    assert api.put(ITEM, json=mine).status_code == 200
+
+    late = api.put(ITEM, json={"categoria_id": 4, "esperado": seen})
+    assert (late.status_code, late.json()["actual"]["categoria_id"]) == (409, 3)
+    late = api.put(ITEM, json={"nombre": "Otra", "esperado": seen})
+    assert late.status_code == 409
+    assert api.get(ITEM).json()["nombre"] == "Camisa"
+
+    seen["categoria_id"] = 3
+    without = api.put(ITEM, json={"categoria_id": None, "esperado": seen})
+    assert (without.status_code, without.json()["categoria_id"]) == (200, None)
+
+
+def test_a_page_that_does_not_know_the_category_still_edits(api, store):
+    store.add(Categoria(id=3, nombre="Escolar"))
+    store.get(Item, 1).categoria_id = 3
+    store.commit()
+    response = api.put(ITEM, json={"talla": "L", "esperado": SEEN})
+    assert response.status_code == 200
+    assert response.json()["categoria_id"] == 3
 
 
 @pytest.mark.parametrize("expected", [{"codigo": "X"}, {"precio_unitario": "x"}, []])

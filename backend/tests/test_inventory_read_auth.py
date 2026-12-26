@@ -8,17 +8,20 @@ from supabase_auth.errors import AuthError
 
 from app.main import app
 from app.models.inventory import MovimientoInventario, Usuario
-from app.models.item import Item
+from app.models.item import Categoria, Item
 
 ITEMS = "/api/v1/inventory/items/"
 LOW_STOCK = f"{ITEMS}low-stock/"
 KARDEX = f"{ITEMS}101/movements"
-READS = (ITEMS, LOW_STOCK, KARDEX)
+CATEGORIES = "/api/v1/inventory/categories"
+READS = (ITEMS, LOW_STOCK, KARDEX, CATEGORIES)
 USER_ID = UUID("acbd0001-4ef2-427b-843c-2d9fab122e75")
 BEARER = {"Authorization": "Bearer fixture-session"}
 
 
-@pytest.mark.parametrize("path", (ITEMS, LOW_STOCK, f"{ITEMS}{{item_id}}/movements"))
+@pytest.mark.parametrize(
+    "path", (ITEMS, LOW_STOCK, f"{ITEMS}{{item_id}}/movements", CATEGORIES)
+)
 def test_inventory_get_declares_bearer_security(path):
     operation = app.openapi()["paths"][path]["get"]
     assert {"HTTPBearer": []} in operation.get("security", [])
@@ -122,6 +125,30 @@ def test_active_user_reads_catalog_and_only_low_stock_items(
     assert [(item["codigo"], item["stock_bajo"]) for item in alerts.json()] == [
         ("LOW", True)
     ]
+
+
+def test_active_user_reads_the_categories_by_name(
+    client, db_session, inventory, auth_provider
+):
+    assert client.get(CATEGORIES, headers=BEARER).json() == []
+    db_session.add_all(
+        Categoria(id=id, nombre=nombre)
+        for id, nombre in ((1, "Industrial"), (2, "Medica"), (3, "Escolar"))
+    )
+    db_session.commit()
+    # The fixture has no role: any active user reads them.
+    response = client.get(CATEGORIES, headers=BEARER)
+    assert response.status_code == 200
+    assert response.json() == [
+        {"id": 3, "nombre": "Escolar"},
+        {"id": 1, "nombre": "Industrial"},
+        {"id": 2, "nombre": "Medica"},
+    ]
+
+
+def test_nobody_changes_the_categories_through_the_api(client):
+    assert set(app.openapi()["paths"][CATEGORIES]) == {"get"}
+    assert client.post(CATEGORIES, json={"nombre": "Otra"}).status_code == 405
 
 
 def test_active_user_reads_kardex_date_range_and_keeps_not_found(

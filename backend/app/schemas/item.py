@@ -83,6 +83,7 @@ class ItemEsperado(BaseModel):
 
     nombre: str | None = None
     descripcion: str | None = None
+    categoria_id: int | None = None
     precio_unitario: Decimal | None = None
     talla: str | None = None
     stock_actual: int | None = None
@@ -118,6 +119,13 @@ class ItemUpdate(BaseModel):
         if value is None:
             raise ValueError("El campo no puede ser nulo")
         return value
+
+
+class CategoriaResponse(BaseModel):
+    id: int
+    nombre: str
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ItemResponse(ItemBase):

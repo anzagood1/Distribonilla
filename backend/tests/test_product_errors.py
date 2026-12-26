@@ -78,6 +78,11 @@ def test_unknown_category_is_422(api):
     assert_rejected(api.put(ITEMS + "1", json={"categoria_id": 99}), "categoria_id")
     assert len(products(api.factory)) == 1
     assert api.put(ITEMS + "1", json={"categoria_id": 3}).status_code == 200
+    created = api.post(ITEMS, json={**NEW, "categoria_id": 3})
+    assert (created.status_code, created.json()["categoria_id"]) == (201, 3)
+    assert api.get(ITEMS + "1").json()["categoria_id"] == 3
+    removed = api.put(ITEMS + "1", json={"categoria_id": None})
+    assert (removed.status_code, removed.json()["categoria_id"]) == (200, None)
 
 
 @POSTGRES

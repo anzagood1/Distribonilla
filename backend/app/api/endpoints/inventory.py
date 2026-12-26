@@ -25,7 +25,7 @@ from app.schemas.inventory import (
     InventoryMovementResponse,
 )
 from app.schemas.inventory_summary import InventorySummary
-from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
+from app.schemas.item import CategoriaResponse, ItemCreate, ItemResponse, ItemUpdate
 from app.services.inventory_summary import summarize
 from app.services.inventory_writes import (
     IdempotencyKeyHeader,
@@ -168,6 +168,18 @@ def read_summary(db: Annotated[Session, Depends(get_db)]):
     reponer, los últimos movimientos y las unidades por día en la última semana.
     """
     return summarize(db)
+
+
+@router.get(
+    "/categories",
+    response_model=list[CategoriaResponse],
+    dependencies=[CURRENT_USER_DEPENDENCY],
+)
+def read_categories(db: Annotated[Session, Depends(get_db)]):
+    """
+    Lista las categorías por nombre. Solo se leen: las define la clienta.
+    """
+    return crud_item.get_categories(db)
 
 
 @router.post(
