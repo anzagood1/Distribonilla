@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   loginWithBackend: vi.fn(),
   getProducts: vi.fn(),
+  getSummary: vi.fn(),
 }));
 
 vi.mock('../../src/utils/supabase', () => ({
@@ -23,7 +24,7 @@ vi.mock('../../src/services/serverWake', () => ({
   useServerWake: () => null,
   retryWhileAsleep: (read: () => unknown) => read(),
 }));
-vi.mock('../../src/services/productService', () => ({ getProducts: mocks.getProducts }));
+vi.mock('../../src/services/productService', () => ({ getProducts: mocks.getProducts, getSummary: mocks.getSummary }));
 
 const session = {
   access_token: 'fixture-access', refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
@@ -53,6 +54,7 @@ beforeEach(() => {
     return { error: null };
   });
   mocks.getProducts.mockResolvedValue([]);
+  mocks.getSummary.mockReturnValue(new Promise(() => {}));
 });
 afterEach(cleanup);
 
@@ -137,7 +139,7 @@ it.each([
   });
   render(<RouterProvider router={router} />);
   await signIn();
-  await screen.findByRole('heading', { name: /bienvenido/i });
+  await screen.findByRole('heading', { name: 'Inicio' });
   expect(router.state.location.pathname).toBe('/home');
 });
 

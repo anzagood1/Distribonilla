@@ -84,7 +84,7 @@ it.each([
 
   mocks.loginWithBackend.mockResolvedValue(tokens)
   await press()
-  expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Inicio' })).toBeTruthy()
   expect(mocks.loginWithBackend).toHaveBeenCalledTimes(2)
 })
 
@@ -115,7 +115,7 @@ it('says it after 5 seconds when the sign-in has no answer, and enters with that
   expect(mocks.loginWithBackend).toHaveBeenCalledTimes(1)
   await act(async () => held.resolve(tokens))
   await wait(0)
-  expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Inicio' })).toBeTruthy()
 })
 
 it('forgets the notice of a sign-in that ended while the connection was being checked', async () => {

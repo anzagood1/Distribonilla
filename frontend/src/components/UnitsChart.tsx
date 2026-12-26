@@ -2,11 +2,11 @@ import type { CSSProperties } from 'react';
 import type { InventorySummary } from '../types/product';
 import { formatDay } from '../utils/format';
 
-function Units({ value, most, kind }: Readonly<{ value: number; most: number; kind: 'entries' | 'exits' }>) {
+function Units({ value, most }: Readonly<{ value: number; most: number }>) {
   return (
     <td>
       <span className="units-value">{value}</span>
-      <span className={`units-bar units-${kind}`} style={{ '--share': value / most } as CSSProperties} />
+      <span className="units-bar" style={{ '--share': value / most } as CSSProperties} />
     </td>
   );
 }
@@ -26,8 +26,8 @@ export function UnitsChart({ days, labelledBy }: Readonly<{ days: InventorySumma
         {days.toReversed().map(({ fecha, entradas, salidas }, index) => (
           <tr key={fecha}>
             <th scope="row">{names[index] ?? formatDay(fecha)}</th>
-            <Units value={entradas} most={most} kind="entries" />
-            <Units value={salidas} most={most} kind="exits" />
+            <Units value={entradas} most={most} />
+            <Units value={salidas} most={most} />
           </tr>
         ))}
       </tbody>

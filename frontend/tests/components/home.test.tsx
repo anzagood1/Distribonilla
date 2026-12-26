@@ -129,6 +129,11 @@ it('opens only the product while another movement is unconfirmed, and reads agai
   fireEvent.click(link('Registrar entrada de Camiseta, talla M'));
   await screen.findByText('Resuelve primero el movimiento pendiente.');
   expect(screen.queryByRole('heading', { name: 'Registrar entrada' })).toBeNull();
+  // Once it is solved, no form opens by itself.
+  mocks.registerInventoryEntry.mockResolvedValue('confirmed');
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar movimiento' }));
+  await waitFor(() => expect(screen.queryByText('Resuelve primero el movimiento pendiente.')).toBeNull());
+  expect(screen.queryByRole('heading', { name: 'Registrar entrada' })).toBeNull();
 });
 
 it('shows the newest movements with product, person and time', async () => {

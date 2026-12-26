@@ -20,7 +20,7 @@ vi.mock('../../src/utils/supabase', () => ({
 }))
 vi.mock('../../src/services/auth', () => ({ loginWithBackend: mocks.loginWithBackend }))
 const wake = vi.hoisted(() => ({ wait: null as string | null }))
-vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => wake.wait, retryWhileAsleep: vi.fn() }))
+vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => wake.wait, retryWhileAsleep: () => new Promise(() => {}) }))
 
 const wireTokens = { access_token: 'fixture-access', refresh_token: 'fixture-refresh' }
 const loginResponse = { ...wireTokens, token_type: 'bearer', expires_in: 3600 }
@@ -80,7 +80,7 @@ async function expectSafeError(message: string) {
   expect(document.body.textContent).not.toContain(internal)
   expect(document.body.textContent).not.toContain(wireTokens.access_token)
   expect(document.body.textContent).not.toContain(wireTokens.refresh_token)
-  expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Inicio' })).toBeNull()
   expect((screen.getByRole('button', { name: 'Ingresar' }) as HTMLButtonElement).disabled).toBe(false)
 }
 
@@ -184,7 +184,7 @@ it('recovers from rejected getSession, unblocks loading and protects home', asyn
 
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
   expect(screen.queryByText('Comprobando sesión...')).toBeNull()
-  expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Inicio' })).toBeNull()
   expect(mocks.loginWithBackend).not.toHaveBeenCalled()
   page.unmount()
   expect(mocks.unsubscribe).toHaveBeenCalledTimes(1)
@@ -197,9 +197,9 @@ it('does not discard an auth-event session if initial getSession rejects later',
   expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   await act(async () => onAuthChange?.('SIGNED_IN', session))
-  expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
   await act(async () => rejectSession(new Error(internal)))
-  expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Inicio' })).toBeTruthy()
 })
 
 it('ignores a rejected session read after unmount and unsubscribes', async () => {
@@ -216,14 +216,14 @@ it('ignores a rejected session read after unmount and unsubscribes', async () =>
 it('restores an existing session and keeps the protected route available', async () => {
   mocks.getSession.mockResolvedValue({ data: { session }, error: null })
   renderApp('/home')
-  expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
   expect(mocks.loginWithBackend).not.toHaveBeenCalled()
 })
 
 it('logs in with exact credentials, establishes session and signs out', async () => {
   mocks.loginWithBackend.mockResolvedValue(loginResponse)
   await submit()
-  expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
   expect(mocks.loginWithBackend).toHaveBeenCalledExactlyOnceWith('User@example.com', '  fixture password  ')
   expect(mocks.setSession).toHaveBeenCalledExactlyOnceWith(wireTokens)
 
@@ -241,7 +241,7 @@ it('signs in and returns to the requested page in a browser without URL.canParse
     const button = await screen.findByRole('button', { name: 'Ingresar' })
     fill('user@example.com', 'fixture')
     fireEvent.click(button)
-    expect(await screen.findByRole('heading', { name: /bienvenido|algo falló/i })).toHaveProperty('textContent', '¡Bienvenido al sistema!')
+    expect(await screen.findByRole('heading', { name: /^inicio$|algo falló/i })).toHaveProperty('textContent', 'Inicio')
   } finally {
     vi.unstubAllGlobals()
   }
@@ -258,10 +258,10 @@ it('SIGNED_IN takes precedence over a late empty initial read', async () => {
   renderApp('/home')
 
   await act(async () => onAuthChange?.('SIGNED_IN', session))
-  expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
 
   await act(async () => finishInitialSession(null))
-  expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Inicio' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).toBeNull()
 })
 
@@ -270,13 +270,13 @@ it('SIGNED_OUT takes precedence over a late initial read with the old session', 
   renderApp('/home')
 
   await act(async () => onAuthChange?.('SIGNED_IN', session))
-  await screen.findByRole('heading', { name: /bienvenido/i })
+  await screen.findByRole('heading', { name: 'Inicio' })
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
 
   await act(async () => finishInitialSession(session))
   expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Inicio' })).toBeNull()
 })
 
 it('uses INITIAL_SESSION to finish loading a persisted session', async () => {
@@ -285,10 +285,10 @@ it('uses INITIAL_SESSION to finish loading a persisted session', async () => {
   expect(screen.getByText('Comprobando sesión...')).toBeTruthy()
 
   await act(async () => onAuthChange?.('INITIAL_SESSION', session))
-  expect(await screen.findByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
   expect(screen.queryByText('Comprobando sesión...')).toBeNull()
   await act(async () => finishInitialSession(null))
-  expect(screen.getByRole('heading', { name: /bienvenido/i })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Inicio' })).toBeTruthy()
 })
 
 it('uses a null INITIAL_SESSION to finish loading a signed-out user', async () => {
@@ -310,7 +310,7 @@ it('does not let an older INITIAL_SESSION supersede a sign-out event', async () 
   await act(async () => onAuthChange?.('INITIAL_SESSION', session))
   await act(async () => finishInitialSession(session))
   expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
-  expect(screen.queryByRole('heading', { name: /bienvenido/i })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Inicio' })).toBeNull()
 })
 
 it('keeps the session from TOKEN_REFRESHED when the older initial read completes', async () => {

@@ -4,6 +4,7 @@ const ecuador = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const weekdays = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const DAY_MS = 24 * 60 * 60_000;
 
 /** $1,234.50. The API sends the price as text. */
@@ -24,4 +25,10 @@ export function formatMoment(value: string) {
   else if (moment.date === inEcuador(new Date(Date.now() - DAY_MS)).date) day = 'Ayer';
   else if (moment.year !== today.year) day += ' ' + moment.year;
   return `${day}, ${moment.hour}:${moment.minute}`;
+}
+
+/** "jue 24 dic", for a date without time such as "2026-12-24". */
+export function formatDay(value: string) {
+  const day = new Date(value + 'T00:00:00Z');
+  return `${weekdays[day.getUTCDay()]} ${day.getUTCDate()} ${months[day.getUTCMonth()]}`;
 }

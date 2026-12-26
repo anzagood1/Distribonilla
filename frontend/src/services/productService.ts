@@ -4,6 +4,7 @@ import type {
   InventoryEntryCreate,
   InventoryExitCreate,
   InventoryMovement,
+  InventorySummary,
   Product,
   ProductCreate,
 } from '../types/product';
@@ -58,6 +59,10 @@ export async function getProducts(
     products.push(...page);
   }
   return products;
+}
+
+export async function getSummary(read: InventoryRead): Promise<InventorySummary> {
+  return (await api.get<InventorySummary>('/api/v1/inventory/summary', await authorizeRead(read))).data;
 }
 
 export async function getProduct(read: InventoryRead, productId: number): Promise<Product> {
