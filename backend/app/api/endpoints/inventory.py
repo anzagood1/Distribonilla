@@ -18,7 +18,9 @@ from app.schemas.inventory import (
     InventoryEntryResponse,
     InventoryMovementResponse,
 )
+from app.schemas.inventory_summary import InventorySummary
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
+from app.services.inventory_summary import summarize
 from app.services.inventory_writes import (
     IdempotencyKeyHeader,
     error_class,
@@ -147,6 +149,19 @@ def _persist_inventory_entry(
         db.rollback()
         logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
         raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
+
+
+@router.get(
+    "/summary",
+    response_model=InventorySummary,
+    dependencies=[CURRENT_USER_DEPENDENCY],
+)
+def read_summary(db: Annotated[Session, Depends(get_db)]):
+    """
+    Cifras de la página de inicio: cuántos productos hay en cada estado, cuáles
+    reponer, los últimos movimientos y las unidades por día en la última semana.
+    """
+    return summarize(db)
 
 
 @router.post(
