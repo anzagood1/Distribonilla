@@ -80,7 +80,8 @@ function ProductCatalog() {
     }
     // On a phone the product takes the place of the list.
     if (!row?.offsetParent) document.documentElement.scrollTop = 0;
-    panelHeading.current?.focus({ preventScroll: true });
+    // A form that was opened from Inicio already has the focus in its first field.
+    if (!document.activeElement?.closest('.product-panel form')) panelHeading.current?.focus({ preventScroll: true });
   }, [productId, productReady]);
 
   const draft = movementDrafts.use(actor);

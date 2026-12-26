@@ -38,6 +38,21 @@ export interface InventoryMovement {
   stock_resultante: number;
 }
 
+export interface InventorySummary {
+  activos: number;
+  stock_bajo: number;
+  agotados: number;
+  inactivos: number;
+  /** Low stock and out of stock, the most critical first. */
+  por_reponer: Product[];
+  movimientos_recientes: (Pick<InventoryMovement, 'id' | 'tipo' | 'cantidad' | 'motivo' | 'fecha' | 'producto_id' | 'usuario_nombre'> & {
+    producto_nombre: string;
+    producto_talla: string | null;
+  })[];
+  /** Units of the last seven days in Ecuador. The last one is today. */
+  dias: { fecha: string; entradas: number; salidas: number }[];
+}
+
 export interface InventoryEntryCreate {
   producto_id: number;
   cantidad: number;
