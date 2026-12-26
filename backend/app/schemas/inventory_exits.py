@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictInt, field_validator
 
-from app.schemas.inventory import Cantidad
+from app.schemas.inventory import Cantidad, sin_nul
 
 
 class InventoryExitCreate(BaseModel):
@@ -10,6 +10,8 @@ class InventoryExitCreate(BaseModel):
     cantidad: Cantidad
     motivo: Literal["merma", "daño", "ajuste"]
     notas: str | None = Field(default=None, max_length=2000)
+
+    _sin_nul = field_validator("notas")(sin_nul)
 
     @field_validator("notas")
     @classmethod

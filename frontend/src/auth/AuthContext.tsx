@@ -5,6 +5,7 @@ import { supabase, supabaseConfigurationError } from '../utils/supabase'
 import { loginWithBackend, type LoginResponse } from '../services/auth'
 import { classifyLoginError, getLoginErrorMessage } from '../utils/loginErrors'
 import { AuthContext } from './AuthStore'
+import { sessionMark } from './sessionMark'
 
 export function AuthProvider({ children }: { readonly children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -18,18 +19,23 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     let mounted = true
     let hasAuthEvent = false
 
+    // The mark goes with the news, not in an effect: an effect could run after the person signs out.
+    const receive = (value: Session | null) => {
+      if (value) sessionMark.set()
+      setSession(value)
+      setLoading(false)
+    }
+
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       // A late startup snapshot cannot replace an auth event we already handled.
       if (!mounted || (event === 'INITIAL_SESSION' && hasAuthEvent)) return
       hasAuthEvent = true
-      setSession(nextSession)
-      setLoading(false)
+      receive(nextSession)
     })
 
     supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted || hasAuthEvent) return
-      setSession(error ? null : data.session)
-      setLoading(false)
+      receive(error ? null : data.session)
     }).catch(() => {
       if (mounted && !hasAuthEvent) setLoading(false)
     })
@@ -78,9 +84,17 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
 
   const logout = useCallback(async () => {
     if (!supabase) return { error: supabaseConfigurationError ?? null }
-    const { error } = await supabase.auth.signOut()
-    if (!error) setSession(null)
-    return { error: error?.message ?? null }
+    // Before signing out: the other tabs look at the mark as soon as they lose the session.
+    sessionMark.remove()
+    let closed = false
+    try {
+      const { error } = await supabase.auth.signOut()
+      closed = !error
+      if (closed) setSession(null)
+      return { error: error?.message ?? null }
+    } finally {
+      if (!closed) sessionMark.set()
+    }
   }, [])
 
   const value = useMemo(() => ({
@@ -88,6 +102,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     user: session?.user ?? null,
     loading,
     configurationError: supabaseConfigurationError,
+    ended: !loading && !session && sessionMark.exists() === true,
     login,
     logout,
   }), [session, loading, login, logout])

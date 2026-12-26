@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import type { InventoryRead } from '../services/productService';
-import { retryWhileAsleep, type ServerWait } from '../services/serverWake';
+import { retryWhileAsleep, SESSION_CHANGED, type ServerWait } from '../services/serverWake';
 import { AuthContext } from '../auth/AuthStore';
 
 type Authorization = Readonly<{ actor: string }>;
@@ -63,7 +63,7 @@ export function useAuthorizedInventoryRead<T>(
         controller.abort();
         const code = isAxiosError(error) ? error.response?.status : undefined;
         const denied = code === 401 || code === 403 ||
-          (isAxiosError(error) && error.code === 'ERR_INVENTORY_SESSION');
+          (isAxiosError(error) && error.code === SESSION_CHANGED);
         const failures: Partial<Record<number, 'missing' | 'unavailable'>> = { 404: 'missing', 503: 'unavailable' };
         const failure = failures[code ?? 0] ?? 'error';
         setSettled({

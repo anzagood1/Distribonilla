@@ -71,14 +71,14 @@ it('asks only for the three newest movements', async () => {
 
 it('posts product creation and preserves the entry route, payload and key on replay', async () => {
   const product = { nombre: 'Camiseta', precio_unitario: 20, stock_actual: 0, stock_minimo: 0, aplica_iva: true };
-  await createProduct(product, 'creation-key');
+  await createProduct(product, 'creation-key', intent.actor);
   mocks.post.mockResolvedValueOnce(receipt(entry, 'entrada')).mockResolvedValueOnce(receipt(entry, 'entrada'))
     .mockResolvedValueOnce(receipt(exit, 'salida'));
   await registerInventoryEntry(entry, intent);
   await registerInventoryEntry(entry, intent);
   await registerInventoryExit(exit, { ...intent, key: 'independent-key' });
   expect(mocks.post).toHaveBeenNthCalledWith(1, '/api/v1/inventory/items/', product,
-    { headers: { 'Idempotency-Key': 'creation-key' }, timeout: 30_000 });
+    { headers: { Authorization: 'Bearer fixture-token-actor-a', 'Idempotency-Key': 'creation-key' }, timeout: 30_000 });
   expect(mocks.post).toHaveBeenNthCalledWith(2, '/api/v1/inventory/entries', entry, expect.objectContaining({
     headers: { Authorization: 'Bearer fixture-token-actor-a', 'Idempotency-Key': intent.key },
   }));
@@ -97,6 +97,17 @@ it('does not dispatch under a different or missing actor or overwrite a bound be
   expect((await interceptor({ headers: { Authorization: 'Bearer fixture-token-actor-a' } })).headers.Authorization)
     .toBe('Bearer fixture-token-actor-a');
   expect(mocks.getSession).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ['belongs to another person', actor('actor-b')],
+  ['ended', { data: { session: null }, error: null }],
+  ['cannot be checked', { ...actor(intent.actor), error: new Error('unusable') }],
+])('does not create a product when the session %s', async (_, session) => {
+  mocks.getSession.mockResolvedValue(session);
+  const product = { nombre: 'Camiseta', precio_unitario: 20, stock_actual: 0, stock_minimo: 0, aplica_iva: true };
+  await expect(createProduct(product, 'creation-key', intent.actor)).rejects.toMatchObject({ code: 'ERR_INVENTORY_SESSION' });
+  expect(mocks.post).not.toHaveBeenCalled();
 });
 
 it('does not dispatch if the replay window expires during session lookup', async () => {

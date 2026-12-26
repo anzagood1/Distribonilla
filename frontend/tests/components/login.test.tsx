@@ -19,7 +19,8 @@ vi.mock('../../src/utils/supabase', () => ({
   supabaseConfigurationError: null,
 }))
 vi.mock('../../src/services/auth', () => ({ loginWithBackend: mocks.loginWithBackend }))
-vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => null, retryWhileAsleep: vi.fn() }))
+const wake = vi.hoisted(() => ({ wait: null as string | null }))
+vi.mock('../../src/services/serverWake', () => ({ useServerWake: () => wake.wait, retryWhileAsleep: vi.fn() }))
 
 const wireTokens = { access_token: 'fixture-access', refresh_token: 'fixture-refresh' }
 const loginResponse = { ...wireTokens, token_type: 'bearer', expires_in: 3600 }
@@ -34,6 +35,8 @@ let onAuthChange: ((event: AuthChangeEvent, value: Session | null) => void) | un
 
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
+  wake.wait = null
   onAuthChange = undefined
   mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
   mocks.onAuthStateChange.mockImplementation((callback: typeof onAuthChange) => {
@@ -323,4 +326,87 @@ it('keeps the session from TOKEN_REFRESHED when the older initial read completes
   await act(async () => finishInitialSession(session))
   expect(screen.getByText('Refreshed@example.com', { selector: 'strong' })).toBeTruthy()
   expect(screen.queryByText('User@example.com')).toBeNull()
+})
+
+const ended = 'Tu sesión terminó. Ingresa para continuar.'
+
+async function openSignedIn() {
+  mocks.getSession.mockResolvedValue({ data: { session }, error: null })
+  const page = renderApp('/home')
+  await screen.findByRole('button', { name: 'Cerrar sesión' })
+  return page
+}
+
+it('says that the session ended when nobody closed it, also after opening the browser again', async () => {
+  const page = await openSignedIn()
+  await act(async () => onAuthChange?.('SIGNED_OUT', null))
+  const heading = await screen.findByRole('heading', { name: 'Iniciar sesión' })
+  // The focus goes to the heading, which is read with the reason.
+  expect(document.getElementById(heading.getAttribute('aria-describedby')!)?.textContent).toBe(ended)
+
+  page.unmount()
+  mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
+  renderApp('/productos')
+  expect(await screen.findByText(ended)).toBeTruthy()
+})
+
+it('does not say it on the first visit nor after signing out on purpose', async () => {
+  const first = renderApp('/home')
+  await screen.findByRole('heading', { name: 'Iniciar sesión' })
+  expect(screen.queryByText(ended)).toBeNull()
+  first.unmount()
+
+  const page = await openSignedIn()
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+  await screen.findByRole('heading', { name: 'Iniciar sesión' })
+  expect(screen.queryByText(ended)).toBeNull()
+
+  page.unmount()
+  mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
+  renderApp('/home')
+  await screen.findByRole('heading', { name: 'Iniciar sesión' })
+  expect(screen.queryByText(ended)).toBeNull()
+})
+
+it('does not say it in the other tabs when one of them signs out on purpose', async () => {
+  await openSignedIn()
+  // The other tab shares the storage and tells this one that there is no session.
+  localStorage.clear()
+  await act(async () => onAuthChange?.('SIGNED_OUT', null))
+  await screen.findByRole('heading', { name: 'Iniciar sesión' })
+  expect(screen.queryByText(ended)).toBeNull()
+})
+
+it.each(['returned', 'thrown'])('still says it after a sign-out that failed (%s error)', async (kind) => {
+  if (kind === 'returned') mocks.signOut.mockResolvedValue({ error: { message: internal } })
+  else mocks.signOut.mockRejectedValue(new Error(internal))
+  await openSignedIn()
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+  await screen.findByText('No fue posible cerrar sesión. Intenta nuevamente.')
+  await act(async () => onAuthChange?.('SIGNED_OUT', null))
+  expect(await screen.findByText(ended)).toBeTruthy()
+})
+
+it('does not blame the session when there is no internet to renew it', async () => {
+  const page = await openSignedIn()
+  page.unmount()
+  wake.wait = 'offline'
+  mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
+  renderApp('/home')
+  expect(await screen.findByText('No tienes internet. Revisa tu conexión.')).toBeTruthy()
+  expect(screen.queryByText(ended)).toBeNull()
+})
+
+it('works in a browser that does not let the page store anything', async () => {
+  const denied = () => { throw new DOMException('denied', 'SecurityError') }
+  const spies = (['getItem', 'setItem', 'removeItem'] as const).map((name) =>
+    vi.spyOn(Storage.prototype, name).mockImplementation(denied))
+  try {
+    await openSignedIn()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await screen.findByRole('heading', { name: 'Iniciar sesión' })
+    expect(screen.queryByText(ended)).toBeNull()
+  } finally {
+    spies.forEach((spy) => spy.mockRestore())
+  }
 })
