@@ -1,0 +1,133 @@
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuthorizedInventoryRead, useInventoryAuthorization } from '../auth/useAuthorizedInventoryRead';
+import { useInventoryMovement } from '../services/inventoryMovementIntent';
+import { movementDrafts, newMovementDraft, type MovementDraft } from '../services/movementDraft';
+import { getRecentMovements, type InventoryRead } from '../services/productService';
+import type { Product } from '../types/product';
+import { formatMoment, formatPrice } from '../utils/format';
+import { productCount, productState, productTitle } from '../utils/products';
+import { MovementForm } from './MovementForm';
+import { ReadNotice } from './ReadNotice';
+
+function stockNote({ activo, stock_actual, stock_minimo, stock_bajo }: Product) {
+  if (!activo || stock_actual === 0) return '';
+  if (!stock_bajo) return ` Mínimo ${stock_minimo}.`;
+  const missing = stock_minimo - stock_actual;
+  if (missing === 0) return ` Llegó al mínimo de ${stock_minimo}.`;
+  return ` Mínimo ${stock_minimo}, ${missing === 1 ? 'falta' : 'faltan'} ${missing}.`;
+}
+
+function blockedReason({ activo, stock_actual }: Product, pending: boolean) {
+  if (!activo) return 'Está inactivo: no se pueden registrar entradas ni salidas.';
+  if (pending) return 'Resuelve primero el movimiento pendiente.';
+  if (stock_actual === 0) return 'No quedan unidades para registrar una salida.';
+}
+
+function RecentMovements({ productId, revision }: Readonly<{ productId: number; revision: number }>) {
+  const [attempt, setAttempt] = useState(0);
+  const read = useCallback((scope: InventoryRead) => getRecentMovements(scope, productId), [productId]);
+  const { status, data } = useAuthorizedInventoryRead(useInventoryAuthorization(), read, `${revision}:${attempt}`);
+
+  return (
+    <div className="recent-movements">
+      <h3 id="recent-title">Últimos movimientos</h3>
+      {status === 'loading' && <p className="muted">Cargando movimientos…</p>}
+      <ReadNotice status={status} failure="No se pudieron cargar los últimos movimientos."
+        onRetry={() => setAttempt((value) => value + 1)} />
+      {data?.length === 0 && <p className="muted">Todavía no tiene movimientos.</p>}
+      {data && data.length > 0 && (
+        <ul aria-labelledby="recent-title">
+          {data.map(({ id, tipo, cantidad, motivo, usuario_nombre, fecha }) => (
+            <li key={id}>
+              <strong>{tipo === 'entrada' ? '+' : '−'}{cantidad}</strong>
+              <span>
+                <span>{tipo === 'entrada' ? 'Entrada' : 'Salida'}: {motivo}</span>
+                {usuario_nombre && <span className="muted">{usuario_nombre}</span>}
+              </span>
+              <time className="muted" dateTime={fecha}>{formatMoment(fecha)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link className="back-link" to={`/productos/${productId}/kardex`}>Ver todo el historial</Link>
+    </div>
+  );
+}
+
+interface ProductPanelProps {
+  readonly actor: string;
+  readonly product: Product;
+  /** The stock on screen is being read again. */
+  readonly refreshing: boolean;
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+}
+
+export function ProductPanel({ actor, product, refreshing, headingRef }: ProductPanelProps) {
+  const activity = useInventoryMovement(actor);
+  const { pending, confirmed, revision = 0 } = activity ?? {};
+  const actorDraft = movementDrafts.use(actor);
+  const draft = actorDraft?.productId === product.id ? actorDraft : undefined;
+  const openers = useRef<HTMLDivElement>(null);
+  const openType = useRef<MovementDraft['type']>(undefined);
+  const state = productState(product);
+  const blocked = blockedReason(product, Boolean(pending));
+  const saved = confirmed?.payload.producto_id === product.id ? confirmed : undefined;
+
+  // When the form closes, the focus returns to the button that opened it.
+  // A passive effect could run after the next click.
+  useLayoutEffect(() => {
+    const closed = draft ? undefined : openType.current;
+    openType.current = draft?.type;
+    if (closed && document.activeElement === document.body) {
+      openers.current?.querySelector<HTMLButtonElement>(`[name="${closed}"]`)?.focus();
+    }
+    // A disabled button cannot keep the focus: without units, or while the new stock arrives.
+    const { activeElement } = document;
+    const lost = closed ? activeElement === document.body : openers.current?.contains(activeElement) && activeElement?.matches(':disabled');
+    if (lost) headingRef.current?.focus();
+  });
+
+  const open = (type: MovementDraft['type']) => movementDrafts.set(actor, newMovementDraft(product.id, type));
+
+  return (
+    <>
+      {/* Editar goes beside the name when the API can change a product. */}
+      <header>
+        <h2 ref={headingRef} tabIndex={-1}>{productTitle(product)}</h2>
+        <p className="muted">{product.codigo}, {formatPrice(product.precio_unitario)}</p>
+        {product.descripcion && <p className="product-description">{product.descripcion}</p>}
+      </header>
+      <div className="stock-summary" style={{ '--digits': String(product.stock_actual).length } as CSSProperties}>
+        <span className="stock-number">{product.stock_actual}</span>
+        <p>
+          <strong>{product.stock_actual === 1 ? 'unidad' : 'unidades'} en bodega</strong>
+          <span className={state.className}>{state.label}.{stockNote(product)}</span>
+        </p>
+      </div>
+      <p role="status" className="saved-movement">
+        {saved && `${saved.type === 'entrada' ? 'Entrada' : 'Salida'} guardada.${refreshing ? '' : ` ${productTitle(product)} tiene ahora ${productCount(product.stock_actual)}.`}`}
+      </p>
+      {draft && !(pending && pending.phase !== 'sending') ? (
+        <MovementForm key={draft.type} actor={actor} draft={draft} product={product} saving={Boolean(pending)} />
+      ) : (
+        <>
+          <div>
+            <div className="movement-openers" ref={openers}>
+              <button type="button" name="entrada" className="primary-button"
+                disabled={!product.activo || Boolean(pending)} onClick={() => open('entrada')}>
+                Registrar entrada
+              </button>
+              <button type="button" name="salida" className="secondary-button"
+                disabled={Boolean(blocked)} onClick={() => open('salida')}>
+                Registrar salida
+              </button>
+            </div>
+            {blocked && <p className="blocked-reason">{blocked}</p>}
+          </div>
+          <RecentMovements productId={product.id} revision={revision} />
+        </>
+      )}
+    </>
+  );
+}

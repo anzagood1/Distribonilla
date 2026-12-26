@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import type { Session } from '@supabase/supabase-js';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
 import ProductCatalog from '../../src/pages/ProductCatalog';
@@ -10,6 +10,7 @@ import ProductKardex from '../../src/pages/ProductKardex';
 const mock = vi.hoisted(() => ({
   getProducts: vi.fn(),
   getProductMovements: vi.fn(),
+  getRecentMovements: vi.fn(),
   registerInventoryEntry: vi.fn(),
   registerInventoryExit: vi.fn(),
 }));
@@ -28,18 +29,20 @@ function session(actor: string, generation = 1): Session {
 
 const active = session('active-a');
 type Page = 'catalog' | 'kardex';
+// Leaving a half-written movement asks first, which needs a data router.
+const routers = Object.fromEntries(Object.entries({ catalog: '/productos/8', kardex: '/productos/8/kardex' }).map(
+  ([kind, path]) => [kind, createMemoryRouter([
+    { path: '/productos/:productId?', element: <ProductCatalog /> },
+    { path: '/productos/:productId/kardex', element: <ProductKardex /> },
+  ], { initialEntries: [path] })],
+));
 function page(kind: Page, value: Session | null, user = value?.user ?? null, loading = false) {
   return (
     <AuthContext.Provider value={{
       session: value, user, loading, configurationError: null,
       login: async () => ({ error: null }), logout: async () => ({ error: null }),
     }}>
-      <MemoryRouter initialEntries={[kind === 'catalog' ? '/productos' : '/productos/8/kardex']}>
-        <Routes>
-          <Route path="/productos" element={<ProductCatalog />} />
-          <Route path="/productos/:productId/kardex" element={<ProductKardex />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={routers[kind]} />
     </AuthContext.Provider>
   );
 }
@@ -48,6 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mock.getProducts.mockResolvedValue([]);
   mock.getProductMovements.mockResolvedValue([]);
+  mock.getRecentMovements.mockResolvedValue([]);
 });
 afterEach(cleanup);
 
@@ -66,7 +70,7 @@ describe.each(['catalog', 'kardex'] as const)('%s authorization preconditions', 
 
   it('revalidates with a new session for the same actor without dispatching a write', async () => {
     const view = render(page(kind, active));
-    await screen.findByRole('heading', { level: 3 });
+    await screen.findByText(kind === 'catalog' ? 'Todavía no hay productos.' : 'Sin movimientos registrados');
     expect(mock.getProducts).toHaveBeenCalledTimes(1);
     view.rerender(page(kind, session('active-a', 2)));
     await waitFor(() => expect(mock.getProducts).toHaveBeenCalledTimes(2), { timeout: 400 });
@@ -76,7 +80,7 @@ describe.each(['catalog', 'kardex'] as const)('%s authorization preconditions', 
 });
 
 const sample = {
-  id: 8, nombre: 'Artículo sintético A', descripcion: null, categoria_id: null,
+  id: 8, codigo: 'PRD-00008', nombre: 'Artículo sintético A', descripcion: null, activo: true, stock_bajo: false, categoria_id: null,
   precio_unitario: 10, talla: null, stock_actual: 83, stock_minimo: 15, aplica_iva: false,
 };
 const other = { ...sample, nombre: 'Artículo sintético B', stock_actual: 27 };
@@ -86,6 +90,9 @@ const activity = {
   stock_resultante: 83,
 };
 
+// In the products page the name is in the list and in the panel.
+const visible = (name: string) => screen.findByRole('heading', { name });
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -93,17 +100,18 @@ function deferred<T>() {
 }
 
 function refresh(kind: Page) {
-  fireEvent.click(screen.getByRole('button', { name: kind === 'catalog' ? 'Actualizar catálogo' : 'Actualizar kardex' }));
+  fireEvent.click(screen.getByRole('button', { name: kind === 'catalog' ? 'Actualizar lista' : 'Actualizar kardex' }));
 }
 
 function expectHidden(kind: Page) {
-  for (const marker of ['Artículo sintético A', 'Código 00008', '83 unidades', 'Detalle ficticio A', 'Nota ficticia A', '+13']) {
+  for (const marker of ['Artículo sintético A', 'PRD-00008', '83', 'Salida: Detalle ficticio A', 'Detalle ficticio A', 'Nota ficticia A', '+13']) {
     expect(screen.queryAllByText(marker, { exact: true })).toHaveLength(0);
   }
   expect(screen.queryByRole('table')).toBeNull();
   if (kind === 'catalog') {
-    const summary = screen.getByRole('region', { name: 'Resumen del inventario' });
-    expect(Array.from(summary.querySelectorAll('strong'), (metric) => metric.textContent)).toEqual(['—', '—', '—']);
+    expect(screen.queryByRole('region', { name: 'Producto elegido' })).toBeNull();
+    // Neither the amounts of the filters.
+    expect(screen.queryByRole('button', { name: /Activos|Stock bajo|Agotados|Inactivos/ })).toBeNull();
   } else {
     expect(screen.getByRole('heading', { name: 'Kardex del producto' })).toBeTruthy();
     expect(screen.queryByText(/Stock actual:/)).toBeNull();
@@ -123,15 +131,17 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
   beforeEach(() => {
     mock.getProducts.mockResolvedValue([sample]);
     mock.getProductMovements.mockResolvedValue([activity]);
+    mock.getRecentMovements.mockResolvedValue([{ ...activity, tipo: 'salida' }]);
   });
 
   async function loadVisible() {
     const view = render(page(kind, active));
-    await screen.findByText(sample.nombre, { exact: true });
+    await visible(sample.nombre);
     if (kind === 'catalog') {
-      expect(screen.getByText('Código 00008')).toBeTruthy();
-      expect(screen.getByText('83 unidades')).toBeTruthy();
-      expect(within(screen.getByRole('region', { name: 'Resumen del inventario' })).getByText('83')).toBeTruthy();
+      const panel = within(screen.getByRole('region', { name: 'Producto elegido' }));
+      expect(screen.getByText('PRD-00008')).toBeTruthy();
+      expect(panel.getByText('83')).toBeTruthy();
+      expect(await panel.findByText('Salida: Detalle ficticio A')).toBeTruthy();
     } else {
       expect(screen.getByRole('heading', { name: sample.nombre })).toBeTruthy();
       expect(screen.getByText('Detalle ficticio A')).toBeTruthy();
@@ -148,13 +158,13 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
     expect((await screen.findByRole('alert')).textContent).toMatch(/sesión no está autorizada/);
     expectHidden(kind);
     fireEvent.click(screen.getByRole('button', {name: 'Reintentar'}));
-    await screen.findByText(sample.nombre, { exact: true });
+    await visible(sample.nombre);
   });
 
   it('keeps the snapshot when the tab returns with a new session object and the same token', async () => {
     const view = await loadVisible();
     view.rerender(page(kind, session(active.user.id)));
-    expect(screen.getByText(sample.nombre, { exact: true })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: sample.nombre })).toBeTruthy();
     await act(async () => {});
     expect(mock.getProducts).toHaveBeenCalledTimes(1);
   });
@@ -177,7 +187,7 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
       view.rerender(page(kind, session(change === 'new actor' ? 'active-b' : active.user.id, 2)));
       expectHidden(kind);
       await act(async () => { coming.resolve([other]); });
-      await screen.findByText(other.nombre, { exact: true });
+      await visible(other.nombre);
       expect(screen.queryByText(sample.nombre, { exact: true })).toBeNull();
       expect(mock.registerInventoryEntry).not.toHaveBeenCalled();
       expect(mock.registerInventoryExit).not.toHaveBeenCalled();
@@ -193,9 +203,9 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
     const view = render(page(kind, active));
     expect(mock.getProducts).toHaveBeenCalledTimes(1);
     view.rerender(page(kind, session('active-b', 2)));
-    await screen.findByText(other.nombre, { exact: true });
+    await visible(other.nombre);
     await act(async () => { obsolete.resolve([sample]); });
-    expect(screen.getByText(other.nombre, { exact: true })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: other.nombre })).toBeTruthy();
     expect(screen.queryByText(sample.nombre, { exact: true })).toBeNull();
     expect(screen.queryByText('Detalle ficticio A')).toBeNull();
   });
@@ -222,6 +232,6 @@ describe.each(['catalog', 'kardex'] as const)('%s protected display contract', (
     expect(alert.textContent).not.toMatch(/no está autorizada/);
     expectHidden(kind);
     fireEvent.click(screen.getByRole('button', {name: 'Reintentar'}));
-    await screen.findByText(sample.nombre, { exact: true });
+    await visible(sample.nombre);
   });
 });

@@ -1,6 +1,7 @@
 import { House, Package } from 'lucide-react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import logo from '../assets/logo.svg';
+import { MovementNotice } from './MovementNotice';
 import { UserMenu } from './UserMenu';
 
 // A new section is one more line here. Five fit on the smallest phone.
@@ -25,6 +26,7 @@ export function AppShell() {
         <UserMenu />
       </header>
       <main id="contenido" className="app-main" tabIndex={-1}>
+        <MovementNotice />
         <Outlet />
       </main>
     </div>

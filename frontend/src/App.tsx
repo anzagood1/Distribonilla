@@ -22,8 +22,8 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route path="/home" element={<HomePage />} />
-              <Route path="/productos" element={<ProductCatalog />} />
               <Route path="/productos/nuevo" element={<CreateProduct />} />
+              <Route path="/productos/:productId?" element={<ProductCatalog />} />
               <Route path="/productos/:productId/kardex" element={<ProductKardex />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

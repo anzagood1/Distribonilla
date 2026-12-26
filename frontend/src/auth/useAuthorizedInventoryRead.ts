@@ -27,19 +27,24 @@ export function useInventoryAuthorization(): Authorization | null {
   return useMemo(() => actor && token ? { actor } : null, [actor, token]);
 }
 
+type ReadRequest<T> = Readonly<{ authorization: Authorization; read: (scope: InventoryRead) => Promise<T>; actor: string }>;
+type Settled<T> = { request: ReadRequest<T>; result: ReadResult<T> };
+
+/** Reading the same thing again with the same session keeps the last data in view. */
+function keepsData<T>(settled: Settled<T> | null, { authorization, read }: ReadRequest<T>) {
+  return settled?.result.status === 'ready' && settled.request.authorization === authorization && settled.request.read === read;
+}
+
 export function useAuthorizedInventoryRead<T>(
   authorization: Authorization | null,
   read: ((scope: InventoryRead) => Promise<T>) | null,
   revision: string | number,
-): ReadResult<T> {
+): ReadResult<T> & { refreshing: boolean } {
   const request = useMemo(
-    () => authorization && read ? { read, revision, actor: authorization.actor } : null,
+    () => authorization && read ? { authorization, read, revision, actor: authorization.actor } : null,
     [authorization, read, revision],
   );
-  const [settled, setSettled] = useState<{
-    request: NonNullable<typeof request>;
-    result: ReadResult<T>;
-  } | null>(null);
+  const [settled, setSettled] = useState<Settled<T> | null>(null);
 
   useEffect(() => {
     if (!request) return;
@@ -47,7 +52,8 @@ export function useAuthorizedInventoryRead<T>(
     const { signal } = controller;
     void retryWhileAsleep(
       () => request.read({ actor: request.actor, signal }), signal,
-      (status) => setSettled({ request, result: { status, data: null } }),
+      (status) => setSettled((last) => status === 'waking' && keepsData(last, request)
+        ? last : { request, result: { status, data: null } }),
     ).then(
       (data) => {
         if (!signal.aborted) setSettled({ request, result: { status: 'ready', data } });
@@ -68,8 +74,10 @@ export function useAuthorizedInventoryRead<T>(
     return () => controller.abort();
   }, [request]);
 
-  if (!authorization) return { status: 'no-session', data: null };
-  if (!request) return { status: 'idle', data: null };
+  if (!authorization) return { status: 'no-session', data: null, refreshing: false };
+  if (!request) return { status: 'idle', data: null, refreshing: false };
   // Render against the current request even before React runs effect cleanup.
-  return settled?.request === request ? settled.result : { status: 'loading', data: null };
+  if (settled?.request === request) return { ...settled.result, refreshing: false };
+  if (settled && keepsData(settled, request)) return { ...settled.result, refreshing: true };
+  return { status: 'loading', data: null, refreshing: true };
 }

@@ -85,6 +85,7 @@ h1 {
 h2 {
   font-size: var(--text-title);
   line-height: 1.2;
+  text-wrap: balance;
 }
 
 h1,
@@ -129,7 +130,9 @@ h2:focus {
 
 /* Buttons */
 .primary-button,
-.secondary-button {
+.secondary-button,
+.plain-button,
+.danger-button {
   min-height: 3rem;
   display: inline-flex;
   align-items: center;
@@ -158,6 +161,20 @@ h2:focus {
   background: color-mix(in srgb, var(--amber) 88%, var(--navy));
 }
 
+.plain-button {
+  border: 1px solid var(--field-border);
+  color: var(--text);
+}
+
+.plain-button:hover {
+  background: var(--background);
+}
+
+.danger-button {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .secondary-button:hover {
   border-color: var(--teal-dark);
   color: var(--teal-dark);
@@ -169,7 +186,8 @@ button:disabled {
 }
 
 .primary-button:disabled,
-.secondary-button:disabled {
+.secondary-button:disabled,
+.plain-button:disabled {
   border-color: var(--line);
   color: var(--muted);
   background: var(--background);
@@ -298,6 +316,19 @@ button:disabled {
   to {
     transform: translateX(150%);
   }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .spin {

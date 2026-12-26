@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import axios, { AxiosError, type AxiosAdapter } from 'axios';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../src/auth/AuthStore';
 import { inventoryAccessDenied, inventoryServiceUnavailable, inventorySessionRequired } from '../../src/auth/useAuthorizedInventoryRead';
@@ -37,7 +37,7 @@ const transport: AxiosAdapter = async (config) => {
     ([, value]) => config.headers.get('Authorization') === 'Bearer ' + value.access_token,
   )?.[0] ?? 'unexpected';
   sent.push({ method: config.method, path: config.url, credential });
-  const item = { id: 8, nombre: 'Product ' + credential, stock_actual: 2, stock_minimo: 3, precio_unitario: 5 };
+  const item = { id: 8, nombre: 'Product ' + credential, codigo: 'PRD-00008', activo: true, stock_bajo: true, stock_actual: 2, stock_minimo: 3, precio_unitario: 5 };
   const skip = config.params?.skip ?? 0;
   const data = config.url?.endsWith('/movements') ? [] : catalog?.slice(skip, skip + 100) ?? [item];
   const response = { config, data, status, headers: {}, statusText: 'synthetic' };
@@ -52,17 +52,18 @@ axios.defaults.adapter = previous;
 const { default: Catalog } = await import('../../src/pages/ProductCatalog');
 const { default: Kardex } = await import('../../src/pages/ProductKardex');
 
+const routers = {
+  catalog: createMemoryRouter([{ path: '/productos/:productId?', element: <Catalog /> }], { initialEntries: ['/productos'] }),
+  kardex: createMemoryRouter([{ path: '/productos/:productId/kardex', element: <Kardex /> }], { initialEntries: ['/productos/8/kardex'] }),
+};
+
 function page(view: 'catalog' | 'kardex', active: Session | null) {
   return (
     <AuthContext.Provider value={{
       user: active?.user ?? null, session: active, loading: false, configurationError: null,
       login: async () => ({ error: null }), logout: async () => ({ error: null }),
     }}>
-      <MemoryRouter initialEntries={['/productos/8/kardex']}>
-        <Routes>
-          <Route path="/productos/:productId/kardex" element={view === 'catalog' ? <Catalog /> : <Kardex />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={routers[view]} />
     </AuthContext.Provider>
   );
 }
@@ -87,7 +88,7 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
   it('drops A snapshot and dispatches nothing with B, then recovers on A renewal', async () => {
     const ui = render(page(view, a));
     await screen.findByText('Product a');
-    if (view === 'catalog') expect(screen.getByText('2 unidades').classList.contains('stock-low')).toBe(true);
+    if (view === 'catalog') expect(screen.getByText('Stock bajo').classList.contains('stock-low')).toBe(true);
     sent.length = 0;
     getSession.mockClear().mockResolvedValue(result(b));
     await act(async () => ui.rerender(page(view, session('a', 3))));
@@ -95,7 +96,7 @@ describe.each(['catalog', 'kardex'] as const)('%s with real Axios', (view) => {
     expect(sent).toEqual([]);
     expect(screen.getByText(inventoryAccessDenied)).toBeTruthy();
     expect(screen.queryByText(/^Product /)).toBeNull();
-    expect(screen.queryByText('2 unidades')).toBeNull();
+    expect(screen.queryByText('Stock bajo')).toBeNull();
 
     getSession.mockClear().mockResolvedValue(result(renewed));
     ui.rerender(page(view, renewed));
