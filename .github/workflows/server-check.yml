@@ -1,0 +1,45 @@
+name: Server check
+
+# Asks the published server, once a day, whether it and its database answer. It only reads.
+on:
+  schedule:
+    - cron: '17 12 * * *' # 07:17 in Guayaquil
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check /health and /ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HEALTH_URL: ${{ vars.RENDER_HEALTH_URL || 'https://distribonilla-api.onrender.com/health' }}
+      WAIT_SECONDS: '180'
+      POLL_SECONDS: '10'
+
+    steps:
+      - name: Wait until both answer
+        shell: python
+        run: |
+          import json, os, sys, time, urllib.request
+
+          health = os.environ["HEALTH_URL"]
+          # Render Free sleeps: the first answers can fail while it wakes up.
+          deadline = time.monotonic() + float(os.environ["WAIT_SECONDS"])
+          for url in (health, health.removesuffix("/health") + "/ready"):
+              while True:
+                  left = deadline - time.monotonic()
+                  try:
+                      with urllib.request.urlopen(url, timeout=max(1, min(60, left))) as response:
+                          if json.load(response)["status"] == "ok":
+                              print(f"{url} answers.", flush=True)
+                              break
+                      problem = "unexpected answer"
+                  except Exception as error:  # Any failure means that it does not answer yet.
+                      problem = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
+                  print(f"{url} not yet: {problem}", flush=True)
+                  if time.monotonic() >= deadline:
+                      print(f"::error::{url} does not answer ({problem}). See Logs of the service in Render.")
+                      sys.exit(1)
+                  time.sleep(float(os.environ["POLL_SECONDS"]))
