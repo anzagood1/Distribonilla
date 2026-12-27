@@ -226,6 +226,7 @@ def test_today_is_the_day_of_ecuador_when_utc_is_already_tomorrow(api, monkeypat
     assert days[-1] == {"fecha": "2026-12-25", "entradas": 3, "salidas": 0}
 
 
+@pytest.mark.skipif(not TEST_URL, reason="Disposable PostgreSQL is not configured")
 def test_the_work_does_not_grow_with_the_catalog(pg_api):  # noqa: F811
     """It reads a few rows, not every product: the same queries and rows for 1 or 300."""
     engine, factory = pg_api
