@@ -74,6 +74,38 @@ with TestClient(app) as client:
     subprocess.run([sys.executable, "-c", script], env=env, check=True)
 
 
+@pytest.mark.parametrize("commit", ["a" * 40, None])
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
+def test_production_does_not_accept_a_web_on_someones_computer(host, commit):
+    env = {
+        **os.environ,
+        "CORS_ORIGINS": "https://midterm.example.test",
+        "DATABASE_URL": "postgresql://127.0.0.1:1/isolated",
+        "VITE_SUPABASE_URL": "http://127.0.0.1:1",
+        "VITE_SUPABASE_PUBLISHABLE_KEY": "isolated-test-placeholder",
+    }
+    env.pop("RENDER_GIT_COMMIT", None)
+    if commit:
+        env["RENDER_GIT_COMMIT"] = commit
+    script = f"""
+from fastapi.testclient import TestClient
+from app.main import app
+with TestClient(app) as client:
+    for origin in ["http://{host}:5173", "https://midterm.example.test"]:
+        response = client.options("/api/auth/login", headers={{"Origin": origin, "Access-Control-Request-Method": "POST"}})
+        print(response.status_code, response.headers.get("access-control-allow-origin"))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    local = "400 None" if commit else f"200 http://{host}:5173"
+    assert result.stdout.splitlines() == [local, "200 https://midterm.example.test"]
+
+
 def test_backend_settings_accept_the_shared_frontend_env_file(tmp_path):
     shared = tmp_path / ".env"
     shared.write_text(

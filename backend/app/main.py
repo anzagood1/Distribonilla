@@ -13,7 +13,12 @@ from app.core.supabase import close_auth_connections
 
 
 def cors_origins(configured: str) -> list[str]:
-    origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Render sets that variable. There, a web on someone's computer would write to the real database.
+    origins = (
+        []
+        if settings.RENDER_GIT_COMMIT
+        else ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
     for value in configured.split(","):
         origin = value.strip().rstrip("/")
         if not origin:
