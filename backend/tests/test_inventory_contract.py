@@ -1,4 +1,5 @@
 """T10: simulate driver diagnostics, not PostgreSQL behavior."""
+
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -6,12 +7,12 @@ from unittest.mock import Mock, call
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from test_inventory_entries import make_idempotent_db, request_hash
 
 from app.api.endpoints import inventory
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Item
 from app.schemas.inventory import InventoryEntryCreate
-from test_inventory_entries import make_idempotent_db, request_hash
 
 INSTALLED = "idempotency_keys_created_at_key"
 LAB = "idempotency_keys_key_key"

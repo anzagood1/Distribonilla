@@ -11,7 +11,7 @@ Sistema web de ventas e inventario para una tienda de ropa. El repositorio reún
 ## Requisitos
 
 - **Python 3.11** (la versión de Render y de las pruebas).
-- **Node.js 24** (`frontend/.node-version`). El CI usa Node 22.
+- **Node.js 24** (`frontend/.node-version`, la misma versión del CI).
 - **Git**.
 - **Docker** ([Docker Desktop](https://www.docker.com/products/docker-desktop/) en Windows y Mac), para la base local y las pruebas de PostgreSQL.
 
@@ -129,11 +129,10 @@ $env:DISTRIBONILLA_TEST_DATABASE_URL = "postgresql+psycopg2://postgres@127.0.0.1
 docker stop distribonilla-pruebas
 ```
 
-El CI revisa el estilo con Ruff 0.1.3, una versión distinta de la de `requirements.txt`:
+El CI revisa el estilo con el Ruff de `requirements.txt`:
 
 ```powershell
 cd backend
-.venv\Scripts\python -m pip install ruff==0.1.3
 .venv\Scripts\python -m ruff check .
 .venv\Scripts\python -m ruff format --check .
 ```

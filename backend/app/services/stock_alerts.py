@@ -1,6 +1,4 @@
-"""GRUPO5-12: regla de negocio de stock mínimo.
-"""
-
+"""GRUPO5-12: regla de negocio de stock mínimo."""
 
 STOCK_MINIMO_POR_DEFECTO = 0
 

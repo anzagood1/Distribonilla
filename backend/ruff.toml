@@ -1,0 +1,7 @@
+[format]
+# An applied migration is never edited, not even its format.
+exclude = ["alembic/versions/0004_add_request_hash_to_idempotency_keys.py"]
+
+[lint.flake8-bugbear]
+# FastAPI reads its dependencies from the default values.
+extend-immutable-calls = ["fastapi.Depends"]

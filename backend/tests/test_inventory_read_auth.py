@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID
@@ -70,7 +70,7 @@ def inventory(db_session):
                 cantidad=1,
                 motivo="Fixture",
                 notas="Internal fixture note",
-                fecha=datetime(2026, 11, day, 12, tzinfo=timezone.utc),
+                fecha=datetime(2026, 11, day, 12, tzinfo=UTC),
                 usuario_id=7,
                 stock_anterior=i - 1,
                 stock_resultante=i,

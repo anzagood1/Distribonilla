@@ -3,7 +3,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select, text
 from test_inventory_exits_postgres import pg_api, state  # noqa: F401

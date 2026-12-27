@@ -33,7 +33,7 @@ class UnexpectedErrors:
 
         try:
             await self.app(scope, receive, track)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 (this is the last handler)
             frames = [
                 f"{Path(frame.filename).relative_to(APP).as_posix()}:{frame.lineno}"
                 for frame in traceback.extract_tb(error.__traceback__)

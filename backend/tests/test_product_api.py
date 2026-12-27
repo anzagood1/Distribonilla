@@ -1,14 +1,14 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from unittest.mock import Mock
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.dependencies import get_current_user
 from app.api.endpoints.inventory import read_item_movements
 from app.main import app
 from app.models.inventory import MovimientoInventario, Usuario
 from app.models.item import Item
-from fastapi import HTTPException
 
 pytestmark = pytest.mark.usefixtures("opening_entry")
 URL = "/api/v1/inventory/items/"
@@ -188,7 +188,7 @@ def test_read_item_movements_orders_complete_history():
         cantidad=5,
         motivo="Compra",
         notas="Entrada prueba",
-        fecha=datetime.now(timezone.utc),
+        fecha=datetime.now(UTC),
         usuario_id=4,
         stock_anterior=54,
         stock_resultante=59,
@@ -200,7 +200,7 @@ def test_read_item_movements_orders_complete_history():
         cantidad=2,
         motivo="ajuste",
         notas="Salida prueba",
-        fecha=datetime.now(timezone.utc),
+        fecha=datetime.now(UTC),
         usuario_id=4,
         stock_anterior=59,
         stock_resultante=57,
@@ -212,9 +212,7 @@ def test_read_item_movements_orders_complete_history():
     movement_query.all.return_value = [first, second]
 
     db = Mock()
-    db.query.side_effect = lambda model: (
-        item_query if model is Item else movement_query
-    )
+    db.query.side_effect = lambda model: item_query if model is Item else movement_query
 
     movements = read_item_movements(item_id=1, db=db)
 

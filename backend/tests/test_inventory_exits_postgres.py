@@ -196,9 +196,9 @@ def test_concurrent_exits_serialize_on_product_lock(pg_api, keys, expected_statu
             with ThreadPoolExecutor(max_workers=2) as pool:
                 futures = [pool.submit(send, 4, "daño", key) for key in keys]
                 try:
-                    assert attempted.wait(
-                        timeout=15
-                    ), "Both requests must attempt the locked row"
+                    assert attempted.wait(timeout=15), (
+                        "Both requests must attempt the locked row"
+                    )
                 finally:
                     transaction.commit()
                 responses = [f.result(timeout=15) for f in futures]
