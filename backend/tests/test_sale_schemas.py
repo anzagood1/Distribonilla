@@ -78,7 +78,7 @@ def test_missing_fields_are_rejected(field):
         SaleCreate(**data)
 
 
-def test_response_money_is_decimal_in_python_and_number_in_json():
+def test_response_tells_sizes_apart_and_shows_money_as_numbers():
     response = SaleResponse(
         id=1,
         numero="C-000000001",
@@ -87,20 +87,23 @@ def test_response_money_is_decimal_in_python_and_number_in_json():
         forma_pago="efectivo",
         items=[
             {
-                "producto_id": 1,
+                "producto_id": id,
+                "codigo": f"PRD-0000{id}",
                 "nombre": "Camiseta",
+                "talla": size,
                 "cantidad": 2,
                 "precio_unitario": Decimal("10.10"),
                 "aplica_iva": True,
                 "subtotal": Decimal("20.20"),
             }
+            for id, size in ((1, "S"), (2, "M"), (3, None))
         ],
-        subtotal=Decimal("20.20"),
+        subtotal=Decimal("60.60"),
         iva_porcentaje=Decimal(15),
-        iva=Decimal("3.03"),
-        total=Decimal("23.23"),
+        iva=Decimal("9.09"),
+        total=Decimal("69.69"),
     )
-    assert response.total == Decimal("23.23")
+    assert response.total == Decimal("69.69")
     body = json.loads(response.model_dump_json())
     assert list(body) == [
         "id",
@@ -115,6 +118,21 @@ def test_response_money_is_decimal_in_python_and_number_in_json():
         "total",
     ]
     money = [body[k] for k in ("subtotal", "iva_porcentaje", "iva", "total")]
-    assert money == [20.2, 15, 3.03, 23.23]
+    assert money == [60.6, 15, 9.09, 69.69]
+    assert list(body["items"][0]) == [
+        "producto_id",
+        "codigo",
+        "nombre",
+        "talla",
+        "cantidad",
+        "precio_unitario",
+        "aplica_iva",
+        "subtotal",
+    ]
+    assert [(item["codigo"], item["talla"]) for item in body["items"]] == [
+        ("PRD-00001", "S"),
+        ("PRD-00002", "M"),
+        ("PRD-00003", None),
+    ]
     assert body["items"][0]["precio_unitario"] == 10.1
     assert body["items"][0]["subtotal"] == 20.2
