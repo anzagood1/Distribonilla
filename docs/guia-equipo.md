@@ -18,8 +18,8 @@ Sigue [Levantar todo en tu PC](../README.md#levantar-todo-en-tu-pc). Tienes una 
 
 2. Haz el cambio con su prueba y corre [las revisiones del README](../README.md#pruebas-y-revisiones).
 3. Haz commit, sube tu rama a GitHub y abre el PR hacia `main`.
-4. Espera los 4 checks en verde: `Frontend - Lint and Build`, `Backend - Ruff`, `Tests and SonarCloud Analysis` y `SonarCloud Code Analysis`.
-5. Une con **Create a merge commit**, no con *Squash* ni *Rebase*. Si cambiaste `backend/`, el servidor se publica solo.
+4. Espera los 4 checks en verde: `Frontend - Lint and Build`, `Backend - Ruff`, `Tests and SonarCloud Analysis` y `Cloudflare Pages`.
+5. Une con **Create a merge commit**, no con *Squash* ni *Rebase*. Al unir a `main`, la web se publica sola con Cloudflare. Si cambiaste `backend/`, el servidor también se publica solo.
 
 ## 3. Dónde va cada cosa
 
