@@ -49,7 +49,9 @@ class SaleClientResponse(BaseModel):
 
 class SaleItemResponse(BaseModel):
     producto_id: int
+    codigo: str
     nombre: str
+    talla: str | None
     cantidad: int
     precio_unitario: Monto
     aplica_iva: bool

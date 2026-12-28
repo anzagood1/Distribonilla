@@ -18,7 +18,7 @@ from app.db.base import Base
 from app.main import app
 from app.models.inventory import MovimientoInventario, Rol, Usuario
 from app.models.item import Categoria, Item
-from app.models.sale import Cliente, Venta
+from app.models.sale import Cliente, Configuracion, Venta
 from app.services.local_dates import local_date
 from scripts import local_database
 
@@ -147,6 +147,8 @@ def test_the_invented_data_is_complete_and_adds_up(factory):
         }
         assert db.scalar(select(func.count()).select_from(Cliente)) >= 3
         assert db.scalar(select(func.count()).select_from(Venta)) == 0
+        tax = db.get(Configuracion, "iva_porcentaje")
+        assert tax and tax.valor == "15" and "prueba" in tax.descripcion
 
         products = db.scalars(select(Item).order_by(Item.id)).all()
         assert 25 <= len(products) <= 35

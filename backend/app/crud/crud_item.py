@@ -4,14 +4,18 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.inventory import IdempotencyKey, MovimientoInventario, Usuario
 from app.models.item import Categoria, Item
 from app.schemas.item import ItemCreate, ItemResponse, ItemUpdate
-from app.services.inventory_writes import flush_movement, is_receipt_collision
+from app.services.inventory_writes import (
+    flush_movement,
+    is_receipt_collision,
+    lock_key,
+)
 
 CREATE_ROUTE = "/api/v1/inventory/items/"
 OPENING_REASON = "Stock inicial"
@@ -75,15 +79,6 @@ def get_low_stock_items(db: Session, skip: int = 0, limit: int = 100):
     )
 
 
-def _lock_creation_key(db: Session, key: str) -> None:
-    """Requests with one key wait for each other until the transaction ends."""
-    digest = hashlib.sha256(f"create_with_opening:{key}".encode()).digest()
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"),
-        {"lock_id": int.from_bytes(digest[:8], "big", signed=True)},
-    )
-
-
 def _stored_creation(
     db: Session, key: str, request_hash: str, user_id: int
 ) -> dict | None:
@@ -120,7 +115,7 @@ def create_with_opening(
     try:
         if key:
             # Before reading the receipt, so the read sees the one of a finished winner.
-            _lock_creation_key(db, key)
+            lock_key(db, key)
             stored = _stored_creation(db, key, request_hash, actor_id)
             if stored is not None:
                 db.rollback()
