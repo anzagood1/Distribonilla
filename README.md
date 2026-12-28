@@ -63,7 +63,7 @@ Copy-Item backend\.env.example backend\.env
 | `frontend/.env` y `backend/.env` | `VITE_SUPABASE_URL` | Dirección del proyecto de Supabase |
 | `frontend/.env` y `backend/.env` | `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
 | `backend/.env` | `DATABASE_URL` | Conexión a PostgreSQL |
-| `backend/.env` | `CORS_ORIGINS` | Orígenes adicionales permitidos, separados por comas. `localhost:5173` ya está permitido |
+| `backend/.env` | `CORS_ORIGINS` | Orígenes adicionales permitidos, separados por comas. En tu PC, `localhost:5173` ya está permitido; el servidor publicado no lo acepta |
 
 `DATABASE_URL` lleva el driver `psycopg2` en el prefijo:
 
