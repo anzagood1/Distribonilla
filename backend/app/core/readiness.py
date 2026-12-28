@@ -50,7 +50,7 @@ class DatabaseCheck:
             self._pending = self._worker.submit(self._query)
         try:
             return self._pending.result(TIME_LIMIT)
-        except Exception as error:  # Any failure means "not ready".
+        except Exception as error:  # noqa: BLE001 (any failure means "not ready")
             logger.warning("Database not ready: %s", type(error).__name__)
             return False
 

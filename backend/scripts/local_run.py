@@ -52,7 +52,7 @@ def say(message: str) -> None:
 
 
 def call(*command: str) -> subprocess.CompletedProcess:
-    return subprocess.run(command, capture_output=True, encoding="utf-8")
+    return subprocess.run(command, check=False, capture_output=True, encoding="utf-8")
 
 
 def find_tools() -> tuple[str, str]:
@@ -194,12 +194,12 @@ def start_database(stack: ExitStack, docker: str) -> str:
 
     if call(docker, "image", "inspect", IMAGE).returncode:
         say("Descargando PostgreSQL (solo la primera vez)...")
-        if subprocess.run([docker, "pull", IMAGE]).returncode:
+        if subprocess.run([docker, "pull", IMAGE], check=False).returncode:
             raise Problem("No se pudo descargar PostgreSQL. Revisa tu internet.")
 
     password = secrets.token_hex(16)
     name = "distribonilla-local-" + secrets.token_hex(4)
-    log = stack.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8"))
+    log = stack.enter_context(tempfile.TemporaryFile("w+", encoding="utf-8"))  # noqa: SIM115
     stack.callback(remove_container, docker, name)
     # fmt: off
     process = start(

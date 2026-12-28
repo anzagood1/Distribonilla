@@ -151,7 +151,7 @@ def _persist_inventory_entry(
             db.rollback()
         logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
         raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 (logged, and the client gets a 500)
         db.rollback()
         logger.error("%s: %s", ENTRY_ERROR_DETAIL, error_class(exc))
         raise HTTPException(status_code=500, detail=ENTRY_ERROR_DETAIL) from None

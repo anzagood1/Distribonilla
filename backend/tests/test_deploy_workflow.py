@@ -131,7 +131,7 @@ def run_job(world, tmp_path, run_id=100):
             printed = io.StringIO()
             with patch.dict(os.environ, env | secret), redirect_stdout(printed):
                 try:
-                    exec(script(step), {"__name__": "__main__"})
+                    exec(script(step), {"__name__": "__main__"})  # noqa: S102
                     code = 0
                 except SystemExit as end:
                     code = end.code or 0

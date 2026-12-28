@@ -39,7 +39,7 @@ def api(request, monkeypatch):
         return
     if not TEST_URL:
         pytest.skip("Disposable PostgreSQL is not configured")
-    engine, factory = request.getfixturevalue("pg_api")
+    _engine, factory = request.getfixturevalue("pg_api")
 
     def store(*rows):
         with factory.begin() as session:

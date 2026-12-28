@@ -4,7 +4,7 @@ import argparse
 import html
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -12,10 +12,10 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.models.inventory import MovimientoInventario  # noqa: E402
-from app.services.local_dates import local_date  # noqa: E402
-from scripts.generate_tc_inv15_evidence import login  # noqa: E402
+from app.core.config import settings
+from app.models.inventory import MovimientoInventario
+from app.services.local_dates import local_date
+from scripts.generate_tc_inv15_evidence import login
 
 
 def build_html(report: dict) -> str:
@@ -168,7 +168,7 @@ def main() -> int:
         "group": "GRUPO5-14",
         "hu": "HU13",
         "requirement": "R28",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "database_host": settings.DATABASE_URL.split("@")[-1].split("/")[0],
         "product_id": args.product_id,
         "range_query": f"{args.from_date} a {args.to_date}",

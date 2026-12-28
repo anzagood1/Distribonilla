@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -15,9 +15,9 @@ from sqlalchemy import select
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.core.config import settings  # noqa: E402
-from app.db.session import SessionLocal  # noqa: E402
-from app.models.inventory import MovimientoInventario  # noqa: E402
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.models.inventory import MovimientoInventario
 
 
 def login(api_url: str) -> str:
@@ -217,7 +217,7 @@ def main() -> int:
         and types == ["entrada", "salida"]
         and len(database_movements) == 2
     )
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp = datetime.now(UTC).isoformat()
 
     report = {
         "case_id": "TC-INV-15",
