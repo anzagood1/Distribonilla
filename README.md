@@ -2,6 +2,8 @@
 
 Sistema web de ventas e inventario para una tienda de ropa. El repositorio reúne el cliente (`frontend/`) y el servidor (`backend/`).
 
+**¿Vas a cambiar algo?** Lee primero la [guía del equipo](docs/guia-equipo.md): son dos páginas.
+
 ## Tecnologías
 
 - **Backend:** Python 3.11, [FastAPI](https://fastapi.tiangolo.com/), [SQLAlchemy](https://www.sqlalchemy.org/) y [Alembic](https://alembic.sqlalchemy.org/).
