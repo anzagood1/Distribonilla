@@ -1,5 +1,6 @@
 """Shared transaction helpers. The caller owns commit and rollback."""
 
+import hashlib
 from typing import Annotated
 
 import sqlalchemy
@@ -27,6 +28,16 @@ def error_class(error: Exception) -> str:
     cause = getattr(error, "orig", None)
     name = type(error).__name__
     return f"{name} ({type(cause).__name__})" if cause else name
+
+
+def lock_key(db: Session, key: str) -> None:
+    """Requests with one key wait for each other until the transaction ends."""
+    # The prefix stays, so versions running at the same time use the same number.
+    digest = hashlib.sha256(f"create_with_opening:{key}".encode()).digest()
+    db.execute(
+        sqlalchemy.text("SELECT pg_advisory_xact_lock(:lock_id)"),
+        {"lock_id": int.from_bytes(digest[:8], "big", signed=True)},
+    )
 
 
 def is_receipt_collision(db: Session, error: IntegrityError, key: str | None) -> bool:
