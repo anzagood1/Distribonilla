@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.inventory import MovimientoInventario, Rol, Usuario
 from app.models.item import Categoria, Item
-from app.models.sale import Cliente
+from app.models.sale import Cliente, Configuracion
 
 HOST = "127.0.0.1"
 STRUCTURE = Path(__file__).with_name("local_structure.sql")
@@ -112,6 +112,13 @@ def _seed(db: Session) -> None:
             apellidos=surnames,
         )
         for kind, number, names, surnames in CLIENTS
+    )
+    db.add(
+        Configuracion(
+            clave="iva_porcentaje",
+            valor="15",
+            descripcion="Porcentaje de IVA. Es un valor de prueba.",
+        )
     )
     # One by one: the codes follow this order.
     for row in (*users, *products):
