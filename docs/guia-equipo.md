@@ -56,22 +56,27 @@ Sigue [Levantar todo en tu PC](../README.md#levantar-todo-en-tu-pc). Tienes una 
 
 **No uses las funciones `registrar_venta` ni `anular_venta` de la base: fallan siempre.** No llenan `stock_anterior` ni `stock_resultante`, que son obligatorios. Configurar `iva_porcentaje` no lo arregla.
 
-Hazlo en el servidor, todo en una sola transacción:
+Hazlo en el servidor, en una sola transacción y en este orden. Los archivos están en `backend/app/`:
 
-1. Bloquea los productos con `lock_products`, de `app/services/sale_stock.py`. También dice cuáles no existen o están inactivos.
-2. Guarda la venta (`app/models/sale.py`) y haz `db.flush()` para tener su número.
-3. Guarda las líneas y llama a `discount_stock`: crea una salida por línea, con los dos stocks, o avisa qué producto no alcanza.
-4. Un solo `db.commit()` al final. Si algo falla, `db.rollback()`: no queda nada a medias.
+1. Revisa la sesión con `get_current_user` y los datos con `SaleCreate`.
+2. Llama a `lock_key` (`services/inventory_writes.py`): dos envíos con la misma clave esperan su turno.
+3. Busca la clave en `idempotency_keys`, como `create_with_opening` (`crud/crud_item.py`). Mismo usuario, ruta y datos: devuelve lo guardado. Si algo cambia: 409.
+4. Bloquea los productos con `lock_products` (`services/sale_stock.py`) y rechaza los inexistentes o inactivos.
+5. Busca el cliente y el `iva_porcentaje` de `configuracion`. Calcula en el servidor y rechaza la venta si no coincide con `total_esperado`.
+6. Guarda la venta, haz `db.flush()`, guarda las líneas y llama a `discount_stock`: crea una salida por línea.
+7. Guarda el comprobante y la clave. Un solo `db.commit()` al final; si algo falla, `db.rollback()`.
 
-`tests/test_sale_stock.py` muestra el orden, e `inventory_exits.py` cómo usar la clave. Para anular, crea una entrada por línea con `flush_movement`.
-
-**Montos:** la base guarda 2 decimales y redondea sola. Calcula con `Decimal` y redondea antes de sumar, para que el total coincida.
+- **Guarda la clave de una venta con vencimiento en 2100.** Entradas y salidas permiten reutilizar una clave vencida, y eso repetiría la venta.
+- **Redondeo:** `Decimal` con `ROUND_HALF_UP` escrito, y el IVA una sola vez, sobre la suma de líneas gravadas. $10.30 con 15 % da $11.85; con el redondeo por defecto de Python da $11.84.
+- **No llames a la ruta de salidas manuales para vender:** no une la salida con la venta.
+- **Para anular,** crea una entrada por línea con `flush_movement`.
+- **Reportes:** cuenta solo ventas `completada` y usa `services/local_dates.py`, no la vista `v_ventas_por_dia`, que agrupa en UTC.
 
 **Falta decidir en equipo:**
 
-- **El IVA de cada línea.** `detalle_venta` no lo guarda. Si después cambia el producto, no se sabrá si esa línea lo pagó.
-- **La clave contra ventas duplicadas.** `ventas` no tiene dónde guardarla.
-- **El pago a crédito.** La base lo acepta; `SaleCreate`, en `app/schemas/sale.py`, no.
+- **Cómo conservar el comprobante igual** si después cambia el producto o el cliente. Propuesta: una columna opcional `comprobantes.contenido`, de tipo `jsonb`.
+- **Cómo recibe la pantalla el porcentaje de IVA.** Hoy ninguna ruta lo entrega.
+- **El pago a crédito.** La base lo acepta; `SaleCreate` no.
 
 ## 6. La rama `Pantalla_venta`
 
